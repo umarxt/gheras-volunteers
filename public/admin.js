@@ -102,10 +102,41 @@
     if (SESS) T.call("logout", { sess: SESS }).then(done, done); else done();
   }
   const VIEWS = {};
+  function emitNav(t) { document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME, badges: { regs: D && D.regs ? (D.regs.filter((r) => r.status === S_.PENDING).length || "") : "" }, kids: { settings: typeof SET_SECS !== "undefined" && isAdmin() ? SET_SECS : null } } })); }
+  // ——— صورة الحساب ———
+  function cropSquare(file, size) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => { const s = Math.min(img.width, img.height), c = document.createElement("canvas"); c.width = c.height = size; c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.86)); };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("تعذر قراءة الصورة، جرّب صورة أخرى")); };
+      img.src = url;
+    });
+  }
+  const initials = () => esc(String(ME.name || "؟").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(""));
+  function openPhoto() {
+    let pending = null;
+    const prev = () => `<span class="ph-prev ${ME.photo || pending ? "has" : ""}" id="phPrev">${pending || ME.photo ? `<img alt="" src="${pending || ME.photo}">` : initials()}</span>`;
+    modal("صورة حسابي", `<div class="ph-wrap">${prev()}<div class="ph-side"><p class="lead" style="margin:0 0 10px">تظهر صورتك بجانب اسمك <strong style="font-weight:500">${esc(ME.name || "")}</strong> في القائمة.</p><input type="file" id="phFile" accept="image/png,image/jpeg,image/webp" data-max="8388608"><p class="hint" style="margin:8px 0 0">نقصّها لك مربعة من الوسط. الأفضل صورة وجه واضحة.</p></div></div>`,
+      `<button class="btn btn-primary" type="button" id="phSave" disabled>حفظ الصورة</button>${ME.photo ? '<button class="btn btn-danger" type="button" id="phDel">حذف الصورة</button>' : ""}<span class="grow"></span><button class="btn btn-line" type="button" data-close>إغلاق</button>`);
+    $("#phFile").onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { pending = await cropSquare(f, 320); $("#phPrev").outerHTML = prev(); $("#phSave").disabled = false; } catch (x) { K.toast(x.message, 4000); }
+    };
+    const apply = (photo) => { ME.photo = photo; emitNav(tab); closeModal(); };
+    $("#phSave").onclick = async (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = "جار الحفظ…";
+      try { const r = await call("mePhotoSave", { photo: pending }); apply(r.photo); K.toast("تم حفظ صورتك، تظهر الآن بجانب اسمك"); } catch (x) { K.toast(x.message, 4200); e.currentTarget.disabled = false; e.currentTarget.textContent = "حفظ الصورة"; }
+    };
+    if ($("#phDel")) $("#phDel").onclick = async (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.textContent = "جار الحذف…";
+      try { await call("mePhotoSave", { clear: true }); apply(""); K.toast("حذفنا صورتك"); } catch (x) { K.toast(x.message, 4200); e.currentTarget.disabled = false; e.currentTarget.textContent = "حذف الصورة"; }
+    };
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-photo]")) openPhoto(); });
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
     tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
-    document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME, badges: { regs: D && D.regs ? (D.regs.filter((r) => r.status === S_.PENDING).length || "") : "" }, kids: { settings: typeof SET_SECS !== "undefined" && isAdmin() ? SET_SECS : null } } }));
+    emitNav(t);
     VIEWS[t]();
     window.scrollTo(0, 0);
   }

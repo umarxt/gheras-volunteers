@@ -293,7 +293,7 @@ const TABLES = {
   staff: { name: 'الحسابات', pk: 'id', cols: [
     ['id', 'المعرف'], ['name', 'الاسم'], ['phone', 'الجوال'], ['email', 'البريد'], ['nationalId', 'رقم الهوية'],
     ['roles', 'الصلاحيات'], ['title', 'الصفة'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['lastLogin', 'آخر دخول'],
-    ['signatureId', 'ملف التوقيع'], ['stampId', 'ملف الختم الشخصي']
+    ['signatureId', 'ملف التوقيع'], ['stampId', 'ملف الختم الشخصي'], ['photoId', 'صورة الحساب']
   ] },
   sessions: { name: 'الجلسات', pk: 'token', cols: [
     ['token', 'الرمز'], ['who', 'الحساب'], ['kind', 'النوع'], ['created', 'الإنشاء'], ['expires', 'الانتهاء']
@@ -1691,9 +1691,36 @@ function* apiLogout(p) {
   if (p.sess) { const s = yield DB.get('sessions', String(p.sess)); if (s) { s.expires = now(); yield DB.update('sessions', s); } }
   return {};
 }
+// صورة الحساب: لحسابات الموظفين في جدول staff، وللدخول بالرمز (الإدارة / موظف المنصة) في KV
+function* myPhoto(w) {
+  if (w.kind === 'staff') { const s = yield DB.get('staff', w.id); return s && s.photoId ? yield* dataUrl(s.photoId) : ''; }
+  const id = yield KV.get('PHOTO_' + w.id);
+  return id ? yield* dataUrl(id) : '';
+}
+function* apiMePhoto(p) {
+  const w = p.who;
+  let b64 = '', mime = 'image/jpeg';
+  if (!p.clear) {
+    const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(String(p.photo || ''));
+    if (!m) fail('اختر صورة بصيغة PNG أو JPG');
+    mime = m[1]; b64 = m[2];
+    if (b64.length > 420000) fail('الصورة كبيرة، اختر صورة أصغر');
+  }
+  const put = function* () { return b64 ? yield Files.put('signatures', 'صورة ' + w.name + (mime === 'image/png' ? '.png' : '.jpg'), mime, b64) : ''; };
+  if (w.kind === 'staff') {
+    const s = yield DB.get('staff', w.id); if (!s) fail('الحساب غير موجود');
+    const old = s.photoId; s.photoId = yield* put(); s.updated = now(); yield DB.update('staff', s);
+    if (old) yield Files.del(old);
+  } else {
+    const old = yield KV.get('PHOTO_' + w.id);
+    yield KV.set('PHOTO_' + w.id, yield* put());
+    if (old) yield Files.del(old);
+  }
+  return { photo: yield* myPhoto(w) };
+}
 function* apiMe(p) {
   const w = p.who;
-  const out = { me: { id: w.id, name: w.name, roles: w.roles, kind: w.kind }, env: ENV };
+  const out = { me: { id: w.id, name: w.name, roles: w.roles, kind: w.kind, photo: yield* myPhoto(w) }, env: ENV };
   return out;
 }
 
@@ -3917,6 +3944,7 @@ route('charterSave', apiCharterSave, ['admin']);
 route('charterDefault', apiCharterDefault, ['admin']);
 route('charterRemove', apiCharterRemove, ['admin']);
 route('stampClear', apiStampClear, ['admin']);
+route('mePhotoSave', apiMePhoto, ['platform', 'pm', 'deputy', 'programs', 'exec', 'finance']);
 
 // ———— core/90-router.js ————
 /* الموجّه: كل عملية وصلاحيتها. المحوّل يستدعي handle(p) لكل طلب، وcronTick() للمهام المجدولة. */
@@ -3929,7 +3957,7 @@ const ROUTES = {
   resubmit: [apiResubmit, 'public'], resendLinks: [apiResendLinks, 'public'],
   employerView: [apiEmployerView, 'public'], employerSign: [apiEmployerSign, 'public'], resendEmployer: [apiResendEmployer, 'public'],
   // ——— الإدارة (المرحلة الأولى) ———
-  adminLogin: [function* (p) { yield* rememberSite(p.siteUrl); return { role: has(p.who, 'admin') ? 'admin' : 'uploader', me: { name: p.who.name, roles: p.who.roles, kind: p.who.kind } }; }, ['platform', 'pm', 'deputy', 'programs', 'exec', 'finance']],
+  adminLogin: [function* (p) { yield* rememberSite(p.siteUrl); return { role: has(p.who, 'admin') ? 'admin' : 'uploader', me: { id: p.who.id, name: p.who.name, roles: p.who.roles, kind: p.who.kind, photo: yield* myPhoto(p.who) } }; }, ['platform', 'pm', 'deputy', 'programs', 'exec', 'finance']],
   platformLoad: [apiPlatformLoad, ['platform']], testWhatsapp: [apiTestWhatsapp, ['admin']], adminLoad: [apiAdminLoad, ['admin']],
   regDetail: [apiRegDetail, ['admin', 'pm', 'deputy']], adminFile: [apiAdminFile, ['admin', 'pm', 'deputy']],
   checkSupervisor: [apiCheckSupervisor, ['admin']], approve: [apiApprove, ['admin']], requestChanges: [apiRequestChanges, ['admin', 'pm', 'deputy']], reject: [apiReject, ['admin', 'pm']],

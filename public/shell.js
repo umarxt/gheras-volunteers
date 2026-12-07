@@ -27,8 +27,9 @@
   ];
   const PRIMARY = ["regs", "projects", "dashboard", "volunteers", "payroll", "platform"];
   const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-  let side, bot, sheet, list, searchQ = "", openKids = {};
+  let profileHtml = "", side, bot, sheet, list, searchQ = "", openKids = {};
 
+  const ROLE_AR = { admin: "مدير النظام", pm: "مدير مشروع", deputy: "نائب مدير مشروع", platform: "موظف المنصة", programs: "مدير البرامج", exec: "المدير التنفيذي", finance: "المدير المالي" };
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
   function build() {
     document.body.classList.add("shell");
@@ -81,12 +82,16 @@
     if (rest.length) h += grp("أخرى", rest);
     list.innerHTML = h; filter(); setTimeout(markKids, 80);
     const nm = (me && me.name) || "الإدارة";
-    side.querySelector("#sideMe").innerHTML = '<span class="me-av" aria-hidden="true">' + esc(nm.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("")) + '</span><span class="me-tx"><b>' + esc(nm) + '</b><small>' + (me && me.roles && me.roles[0] ? esc(me.roles[0]) : "حساب الإدارة") + '</small></span><button type="button" class="me-out" data-logout aria-label="تسجيل الخروج"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg></button>';
+    const av = (me && me.photo) ? '<img src="' + me.photo + '" alt="">' : esc(nm.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(""));
+    const role = me && me.roles && me.roles[0] ? esc(ROLE_AR[me.roles[0]] || me.roles[0]) : "حساب الإدارة";
+    const avBtn = '<button type="button" class="me-av' + (me && me.photo ? " has" : "") + '" data-photo aria-label="تغيير صورتي" title="تغيير صورتي">' + av + '<i class="me-cam" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/></svg></i></button>';
+    side.querySelector("#sideMe").innerHTML = avBtn + '<span class="me-tx"><b>' + esc(nm) + '</b><small>' + role + '</small></span><button type="button" class="me-out" data-logout aria-label="تسجيل الخروج" title="تسجيل الخروج"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg></button>';
+    profileHtml = '<div class="sheet-me">' + avBtn + '<span class="me-tx"><b>' + esc(nm) + '</b><small>' + role + '</small></span><button type="button" class="me-out" data-logout aria-label="تسجيل الخروج"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg></button></div>';
     const keys = tabs.map((t) => t[0]);
     let main = keys.length <= 5 ? keys : PRIMARY.filter((k) => keys.includes(k)).slice(0, 4);
     const more = keys.filter((k) => !main.includes(k));
     bot.innerHTML = main.map((k) => btn(k, "bot-item")).join("") + (more.length ? '<button type="button" class="bot-item' + (more.includes(cur) ? " is-on" : "") + '" data-more aria-haspopup="dialog"><span class="si-ic">' + ic("more") + "</span><span class=\"si-t\">المزيد</span></button>" : "");
-    let s = '<div class="navsheet-box" role="dialog" aria-label="كل الأقسام"><i class="grab" aria-hidden="true"></i>';
+    let s = '<div class="navsheet-box" role="dialog" aria-label="كل الأقسام"><i class="grab" aria-hidden="true"></i>' + profileHtml;
     GROUPS.forEach((g) => {
       const ks = g[1].filter((k) => more.includes(k)); if (!ks.length) return;
       s += '<p class="navsheet-h">' + g[0] + '</p><div class="navsheet-grid">' + ks.map((k) => btn(k, "sheet-item")).join("") + "</div>";
