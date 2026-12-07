@@ -135,10 +135,11 @@
   document.addEventListener("click", (e) => { if (e.target.closest("[data-photo]")) openPhoto(); });
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
+    const changed = t !== tab;
     tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
     emitNav(t);
     VIEWS[t]();
-    window.scrollTo(0, 0);
+    if (changed) window.scrollTo(0, 0);
   }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 

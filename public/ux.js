@@ -314,30 +314,37 @@
   /* ——————— التنقل ——————— */
   var topBtn, lastIndTop = null, lastIndX = null;
   function scrollUI() {
-    var y = window.scrollY; document.body.classList.toggle("scrolled", y > 80);
+    var y = window.scrollY; var on = document.body.classList.contains("scrolled"); if (!on && y > 90) document.body.classList.add("scrolled"); else if (on && y < 30) document.body.classList.remove("scrolled");
     if (topBtn) topBtn.classList.toggle("show", y > window.innerHeight * 2);
   }
   function mkInd() { var i = document.createElement("i"); i.className = "ux-ind"; i.setAttribute("aria-hidden", "true"); return i; }
+  var lastSideKey = null, lastBotKey = null;
   function placeInd() {
     var list = $("#sideList"), bar = $("#botnav");
     if (list) {
-      var cur = $(".side-item[aria-current='page']", list);
+      var cur = $(".side-item[aria-current='page']", list), oldI = $(":scope > .ux-ind", list), oldL = $(":scope > .ux-lens", list);
       if (cur) {
-        var lens = document.createElement("i"); lens.className = "ux-lens"; lens.setAttribute("aria-hidden", "true");
-        var ind = mkInd(); list.insertBefore(ind, list.firstChild); list.insertBefore(lens, ind);
-        var top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop); ind.style.height = cur.offsetHeight + "px"; ind.style.setProperty("--y", top + "px");
+        var key = cur.dataset.tab, top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop);
+        if (oldI && key === lastSideKey) { oldI.style.height = cur.offsetHeight + "px"; oldI.style.setProperty("--y", top + "px"); }
+        else {
+          if (oldI) oldI.remove(); if (oldL) oldL.remove();
+          var lens = document.createElement("i"); lens.className = "ux-lens"; lens.setAttribute("aria-hidden", "true");
+          var ind = mkInd(); list.insertBefore(ind, list.firstChild); list.insertBefore(lens, ind);
+          ind.style.height = cur.offsetHeight + "px"; ind.style.setProperty("--y", top + "px"); lastSideKey = key;
+        }
       }
     }
     if (bar && getComputedStyle(bar).display !== "none") {
-      var c2 = $(".bot-item[aria-current='page'], .bot-item.is-on", bar);
+      var c2 = $(".bot-item[aria-current='page'], .bot-item.is-on", bar), oldB = $(":scope > .ux-ind", bar);
       if (c2) {
-        var i2 = mkInd(); bar.insertBefore(i2, bar.firstChild);
-        var dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right); i2.style.width = c2.offsetWidth + "px"; i2.style.setProperty("--x", dx + "px");
+        var k2 = c2.dataset.tab || "more", dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right);
+        if (oldB && k2 === lastBotKey) { oldB.style.width = c2.offsetWidth + "px"; oldB.style.setProperty("--x", dx + "px"); }
+        else { if (oldB) oldB.remove(); var i2 = mkInd(); bar.insertBefore(i2, bar.firstChild); i2.style.width = c2.offsetWidth + "px"; i2.style.setProperty("--x", dx + "px"); lastBotKey = k2; }
       }
     }
   }
   document.addEventListener("gheras:nav", function () { requestAnimationFrame(function () { requestAnimationFrame(placeInd); }); });
-  window.addEventListener("resize", function () { lastIndX = null; });
+  window.addEventListener("resize", function () { requestAnimationFrame(placeInd); });
   // عدسة بيضاء تتبع المؤشر بين عناصر القائمة
   document.addEventListener("pointermove", function (e) {
     if (e.pointerType !== "mouse") return;
@@ -420,4 +427,19 @@
   }
   window.UX = { toast: showToast, run: run, confirm: confirmDlg, retry: retry, progress: progress, celebrate: celebrate, focusFirstError: focusFirstError, validate: validate, skeleton: skeleton };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
+
+/* إعادة رسم نفس الصفحة (تحميل بيانات، فتح مشروع…) لا تعيد حركة الدخول: يمنع الوميض */
+(function () {
+  var seen = "";
+  function watch() {
+    var v = document.getElementById("view"); if (!v) return setTimeout(watch, 300);
+    new MutationObserver(function () {
+      var w = v.querySelector(".step"); if (!w) return;
+      var k = document.body.dataset.tab || "";
+      if (w._ux_seen) return; w._ux_seen = 1;
+      if (k === seen) w.classList.add("ux-still"); else seen = k;
+    }).observe(v, { childList: true });
+  }
+  watch();
 })();
