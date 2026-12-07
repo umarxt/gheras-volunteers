@@ -1,3 +1,4 @@
+import { renderCharter } from './pdf.js';
 // ———— core/00-runtime.js ————
 /* تطوع غراس — النواة المشتركة بين الاستضافات (Apps Script الآن، وCloudflare بعد النقل).
  *
@@ -366,7 +367,7 @@ const TABLES = {
   ] },
   // مكتبة المواثيق (الإعدادات الرئيسية)
   charters: { name: 'المواثيق', pk: 'id', cols: [
-    ['id', 'المعرف'], ['name', 'الاسم'], ['text', 'النص'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['createdBy', 'أنشأه']
+    ['id', 'المعرف'], ['name', 'الاسم'], ['text', 'النص'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['createdBy', 'أنشأه'], ['vars', 'قيم المتغيرات (لا تعدل)']
   ] },
   // سياسة المكافآت: سقف للمبادرات الكبرى وسقف للصغرى
   policies: { name: 'سياسة المكافآت', pk: 'id', cols: [
@@ -1362,7 +1363,8 @@ function* buildPdf(r, prog, appr) {
   const job = {
     templateId: prog.templateId || '',
     name: 'ميثاق التطوع - ' + (r.regId || ''),
-    map: placeholderMap(person, prog, r, appr, role),
+    text: prog.charterText || (yield* defaultText()) || '',
+    map: Object.assign(placeholderMap(person, prog, r, appr, role), yield* charterVars(prog), programExtras(prog)),
     images: {
       'توقيع_المتطوع': [r.signatureId || '', 150, 70],
       'توقيع_صاحب_العمل': [r.employerSigId || '', 150, 70],
@@ -1408,8 +1410,19 @@ function placeholderMap(person, prog, r, appr, role) {
     m['أجر_الساعة'] = num(role.hourRate) ? money(role.hourRate) : '—';
     m['ساعات_الأيام'] = scheduleText(J(prog.scheduleRaw || '', null) || prog.schedule || []);
   }
+  Object.assign(m, programExtras(prog));
+  return m;
+}
+function programExtras(prog) {
+  const m = {};
   (prog.extras || []).forEach(function (x) { if (x && x.k) m[String(x.k).trim().replace(/\s+/g, '_')] = x.v || ''; });
   return m;
+}
+// قيم متغيرات الميثاق (من مكتبة المواثيق): ميثاق البرنامج، وإلا الافتراضي
+function* charterVars(prog) {
+  let c = prog && prog.charterId ? yield DB.get('charters', prog.charterId) : null;
+  if (!c || c.active === NO) { const dc = yield KV.get('DEFAULT_CHARTER'); c = dc && !(prog && prog.templateId) ? yield DB.get('charters', dc) : null; }
+  return c ? J(c.vars, {}) : {};
 }
 function money(v) { const n = num(v); return n ? toAr(round2(n)) + ' ريال' : '—'; }
 function costBasisText(b) { return { day: ' عن كل يوم حضور', hour: ' عن كل ساعة', month: ' شهريا', program: ' للبرنامج كاملا' }[b] || ''; }
@@ -3755,16 +3768,19 @@ function knownPlaceholders() {
   ['توقيع_المتطوع', 'توقيع_صاحب_العمل', 'توقيع_ولي_الأمر', 'الختم', 'توقيع_المشرف'].forEach(function (k) { set[k] = 1; });
   return set;
 }
-function charterWarnings(text) {
-  const known = knownPlaceholders(), seen = {}, out = [];
-  String(text).replace(/\{([^{}\n]{1,60})\}/g, function (_, k) { k = k.trim(); if (!known[k] && !seen[k]) { seen[k] = 1; out.push(k); } return ''; });
+function charterTokens(text) {
+  const seen = {}, out = [];
+  String(text).replace(/\{([^{}\n]{1,60})\}/g, function (_, k) { k = k.trim(); if (!seen[k]) { seen[k] = 1; out.push(k); } return ''; });
   return out;
 }
+// الأماكن غير المعروفة: هي متغيرات الميثاق التي تُكتب قيمها من نموذج الميثاق
+function charterWarnings(text) { const known = knownPlaceholders(); return charterTokens(text).filter(function (k) { return !known[k]; }); }
 function* chartersList() {
   const dc = (yield KV.get('DEFAULT_CHARTER')) || '', progs = yield DB.all('programs');
   return (yield DB.all('charters')).map(function (c) {
-    return { id: c.id, name: c.name, text: c.text, active: c.active !== NO, isDefault: c.id === dc, updated: c.updated, createdBy: c.createdBy,
-      usedBy: progs.filter(function (x) { return x.charterId === c.id; }).length, unknown: charterWarnings(c.text) };
+    return { id: c.id, name: c.name, text: c.text, vars: J(c.vars, {}), active: c.active !== NO, isDefault: c.id === dc, updated: c.updated, createdBy: c.createdBy,
+      usedBy: progs.filter(function (x) { return x.charterId === c.id; }).length,
+      unknown: charterWarnings(c.text).filter(function (k) { return !String(J(c.vars, {})[k] || '').trim(); }) };
   });
 }
 function* apiCharterSave(p) {
@@ -3779,7 +3795,10 @@ function* apiCharterSave(p) {
   const dupe = (yield DB.all('charters')).filter(function (c) { return c.id !== (o && o.id) && c.name === name; })[0];
   if (dupe) fail('يوجد ميثاق بنفس الاسم');
   o = o || Object.assign(blankRow('charters'), { id: yield* newId('c'), created: now(), createdBy: p.who.name, active: YES });
-  Object.assign(o, { name: name, text: text, updated: now() });
+  // قيم المتغيرات: للأماكن غير المعروفة في النص فقط (المبلغ، المدة…)، وتُترك الأماكن المعروفة للنظام
+  const vars = {}, known = knownPlaceholders();
+  charterTokens(text).forEach(function (k) { if (!known[k]) vars[k] = str((x.vars || {})[k], 300); });
+  Object.assign(o, { name: name, text: text, vars: JSON.stringify(vars), updated: now() });
   if (x.active != null) o.active = x.active ? YES : NO;
   if (isNew) yield DB.insert('charters', o); else yield DB.update('charters', o);
   // البرامج التي تستخدم هذا الميثاق تأخذ التعديل
@@ -3789,7 +3808,7 @@ function* apiCharterSave(p) {
   if (p.makeDefault) yield KV.set('DEFAULT_CHARTER', o.id);
   yield Cache.del('config'); yield Cache.del('default_text');
   yield* audit(p.who.name, isNew ? 'إضافة ميثاق' : 'تعديل ميثاق', o.id, name);
-  return { id: o.id, unknown: charterWarnings(text), updatedPrograms: used.length };
+  return { id: o.id, unknown: charterWarnings(text).filter(function (k) { return !vars[k]; }), updatedPrograms: used.length };
 }
 function* apiCharterDefault(p) {
   if (p.id) {
@@ -3812,6 +3831,12 @@ function* apiCharterRemove(p) {
   return {};
 }
 
+// قوالب جاهزة للبدء: الأماكن المعروفة يملؤها النظام عند الإصدار، وغيرها (مثل {المبلغ}) تُكتب قيمها من نموذج الميثاق
+const CHARTER_STARTERS = [
+  { name: 'ميثاق تطوع عام', text: 'ميثاق التطوع — {البرنامج}\n\nأقرّ أنا المتطوع/ـة {الاسم}، {الجنسية}، رقم الهوية أو الإقامة {رقم_الهوية}، جوال {الجوال}، بأنني تطوعت لدى جمعية غراس لتنمية الطفل في {البرنامج} ({المكان})، وذلك في الفترة من {تاريخ_البداية} إلى {تاريخ_النهاية}، وألتزم بما يلي:\n١. الحضور في المواعيد المحددة، والمحافظة على ساعات التطوع المتفق عليها.\n٢. المحافظة على سلامة الأطفال وخصوصيتهم، وعدم تصويرهم أو التواصل معهم خارج نطاق البرنامج.\n٣. اتباع تعليمات مدير المشروع والمشرفين، وحسن التعامل مع الجميع.\n٤. الحفاظ على سرية المعلومات التي أطلع عليها بحكم تطوعي.\n\nرقم التسجيل: {رقم_التسجيل} — تاريخ التسجيل: {تاريخ_التسجيل}\n\nتوقيع المتطوع:\n{توقيع_المتطوع}\n\nاعتماد الجمعية: {اسم_المشرف} — {صفة_المشرف}\n{الختم} {توقيع_المشرف}' },
+  { name: 'ميثاق تطوع بمكافأة ونقل وإعاشة', text: 'ميثاق التطوع — {البرنامج}\n\nأقرّ أنا المتطوع/ـة {الاسم}، رقم الهوية أو الإقامة {رقم_الهوية}، جوال {الجوال}، بأنني تطوعت بدور {الدور} في {البرنامج} ({المكان})، من {تاريخ_البداية} إلى {تاريخ_النهاية}.\n\nالمهام: {مهام_الدور}\nالساعات: {ساعات_الدور}\n\nالمكافأة والتكاليف:\n١. مكافأة التطوع: {المبلغ} ريال تُصرف بعد اعتماد الساعات.\n٢. النقل: {تكلفة_النقل}\n٣. الإعاشة: {تكلفة_الإعاشة}\n\nكما ألتزم بالحضور في المواعيد، والمحافظة على سلامة الأطفال وخصوصيتهم، واتباع تعليمات مدير المشروع.\n\nرقم التسجيل: {رقم_التسجيل} — {تاريخ_التسجيل}\n\nتوقيع المتطوع:\n{توقيع_المتطوع}\n\nاعتماد الجمعية: {اسم_المشرف} — {صفة_المشرف}\n{الختم} {توقيع_المشرف}', vars: { 'المبلغ': '' } }
+];
+
 // ——— الصفحة كلها ———
 function* apiMainSettings(p) {
   const staff = yield DB.all('staff'), out = [];
@@ -3827,7 +3852,7 @@ function* apiMainSettings(p) {
   let builtin = '';
   try { builtin = yield Docs.text(yield Docs.defaultTemplate()); } catch (e) {}
   return { approvers: out, org: yield* orgInfo(), orgDefault: ORG_DEFAULT, charters: yield* chartersList(), builtinCharter: builtin,
-    seals: { stamp: yield* dataUrl(stampId), supervisors: sups } };
+    seals: { stamp: yield* dataUrl(stampId), supervisors: sups }, letterhead: yield* letterheadView(), starters: CHARTER_STARTERS };
 }
 function* apiStampClear(p) {
   const old = yield KV.get('STAMP_ID');
@@ -3835,6 +3860,55 @@ function* apiStampClear(p) {
   return {};
 }
 
+// ——— الكليشة: خلفية الميثاق (صورة أو PDF) وهوامش النص ———
+function* letterheadInfo() { return J(yield KV.get('LETTERHEAD'), null); }
+function* apiLetterheadSave(p) {
+  const cur = (yield* letterheadInfo()) || {}, x = p.layout || {};
+  const clamp = function (v, lo, hi, d) { const n = num(v, NaN); return n >= lo && n <= hi ? n : d; };
+  const o = { id: cur.id || '', mime: cur.mime || '', name: cur.name || '',
+    top: clamp(x.top, 0, 120, cur.top == null ? 45 : cur.top), bottom: clamp(x.bottom, 0, 120, cur.bottom == null ? 30 : cur.bottom),
+    side: clamp(x.side, 5, 60, cur.side == null ? 20 : cur.side), size: clamp(x.size, 9, 22, cur.size == null ? 13 : cur.size) };
+  if (p.file && p.file.b64) {
+    const b64 = String(p.file.b64).split(',').pop(), bytes = Math.floor(b64.length * 3 / 4);
+    if (bytes > 8 * 1048576) fail('الملف كبير (الحد ٨ ميغابايت)');
+    const head = atob(b64.slice(0, 16)), png = head.charCodeAt(0) === 0x89 && head.charCodeAt(1) === 0x50, jpg = head.charCodeAt(0) === 0xFF && head.charCodeAt(1) === 0xD8, pdf = head.slice(0, 4) === '%PDF';
+    if (!png && !jpg && !pdf) fail('الكليشة صورة PNG أو JPG أو ملف PDF');
+    const old = o.id;
+    o.id = yield Files.put('templates', 'كليشة الميثاق' + (pdf ? '.pdf' : png ? '.png' : '.jpg'), pdf ? 'application/pdf' : png ? 'image/png' : 'image/jpeg', b64);
+    o.mime = pdf ? 'application/pdf' : png ? 'image/png' : 'image/jpeg'; o.name = str(p.file.name, 120) || 'كليشة';
+    if (old) yield Files.del(old);
+  }
+  yield KV.set('LETTERHEAD', JSON.stringify(o));
+  yield* audit(p.who.name, 'تعديل الكليشة', '', o.name);
+  return { letterhead: yield* letterheadView() };
+}
+function* apiLetterheadClear(p) {
+  const cur = yield* letterheadInfo();
+  if (cur && cur.id) { yield Files.del(cur.id); cur.id = ''; cur.mime = ''; cur.name = ''; yield KV.set('LETTERHEAD', JSON.stringify(cur)); yield* audit(p.who.name, 'حذف الكليشة', '', ''); }
+  return {};
+}
+function* letterheadView() {
+  const c = (yield* letterheadInfo()) || {};
+  return { has: !!c.id, name: c.name || '', mime: c.mime || '', image: c.id && /^image\//.test(c.mime) ? yield* dataUrl(c.id) : '',
+    top: c.top == null ? 45 : c.top, bottom: c.bottom == null ? 30 : c.bottom, side: c.side == null ? 20 : c.side, size: c.size == null ? 13 : c.size };
+}
+// معاينة بميثاق المكتبة (أو الافتراضي) ببيانات تجريبية، وتواقيع المشرف والختم إن وُجدت
+function* apiLetterheadPreview(p) {
+  const prog = { name: 'برنامج تجريبي', location: 'الرياض', startDate: today(), endDate: addDays(today(), 30), days: ['الأحد', 'الثلاثاء'], hours: '40', extras: [], charterId: str(p.charterId, 40) };
+  if (p.text) prog.charterText = String(p.text).slice(0, 20000);
+  // قيم تجريبية لأماكن الدور حتى تظهر في المعاينة
+  prog.extras = [['الدور', 'ميسّر'], ['مهام_الدور', 'تيسير الأنشطة مع الأطفال'], ['ساعات_الدور', '٤٠ ساعة'], ['تكلفة_النقل', '٣٠ ريال عن كل يوم حضور'], ['تكلفة_الإعاشة', '٢٠ ريال عن كل يوم حضور']].map(function (a) { return { k: a[0], v: a[1] }; });
+  if (p.vars && typeof p.vars === 'object') Object.keys(p.vars).slice(0, 40).forEach(function (k) { prog.extras.push({ k: str(k, 60), v: str(p.vars[k], 300) }); });
+  if (!prog.charterText && prog.charterId) { const c = yield DB.get('charters', prog.charterId); if (c) prog.charterText = c.text; }
+  const fake = { regId: 'GV-0000', created: now(), name: 'اسم المتطوع التجريبي', person: JSON.stringify({ name: 'اسم المتطوع التجريبي', nationalId: '1010000000', nationality: 'سعودي', gender: 'ذكر', birthDate: '1998-01-01', phone: '0550000000', email: 'volunteer@example.com', city: 'الرياض', district: 'النرجس' }), code: 'V-000' };
+  const s = (yield* activeSupervisors()).filter(function (x) { return x.signatureId; })[0];
+  const pdf = yield* buildPdf(fake, prog, { name: s ? s.name : 'اسم المشرف', title: s ? s.title : 'صفة المشرف', signatureId: s ? s.signatureId : '', date: now() });
+  return { b64: pdf.b64, mime: 'application/pdf', name: 'معاينة الميثاق.pdf' };
+}
+
+route('letterheadSave', apiLetterheadSave, ['admin']);
+route('letterheadClear', apiLetterheadClear, ['admin']);
+route('letterheadPreview', apiLetterheadPreview, ['admin']);
 route('mainSettings', apiMainSettings, ['admin']);
 route('orgSave', apiOrgSave, ['admin']);
 route('approverSave', apiApproverSave, ['admin']);
@@ -4077,7 +4151,7 @@ async function cfRaw(e) {
       return { status: r.status, text: await r.text() };
     }
     case 'mail.send': throw new Error('البريد غير مربوط في نسخة Cloudflare التجريبية');
-    case 'docs.render': return { b64: cfTinyPdf(a[0]), mime: 'application/pdf' };
+    case 'docs.render': return { b64: await cfRenderCharter(a[0]), mime: 'application/pdf' };
     case 'docs.import': return 'doc_' + crypto.randomUUID().slice(0, 8);
     case 'docs.check': return { name: 'قالب ' + String(a[0]).slice(0, 6) };
     case 'docs.text': { const r = await CF_DB.prepare('SELECT v FROM kv WHERE k = ?').bind('DOC_TEXT_' + a[0]).first(); return r ? r.v : CF_CHARTER; }
@@ -4173,6 +4247,20 @@ export default {
 const CF_CHARTER = 'ميثاق التطوع — {البرنامج}\n\nأنا المتطوع/ـة: {الاسم}، {الجنسية}، رقم الهوية أو الإقامة: {رقم_الهوية}، جوال: {الجوال}، أتطوع في {البرنامج} لدى جمعية غراس لتنمية الطفل بدور {الدور}، وألتزم بما يلي:\n١. الحضور في الأيام المحددة بمجموع {ساعات_الدور}.\n٢. المحافظة على سلامة الأطفال وخصوصيتهم.\n\nالمهام: {مهام_الدور}\nالنقل: {تكلفة_النقل} — الإعاشة: {تكلفة_الإعاشة}\n\nتوقيع المتطوع: {توقيع_المتطوع}\nاعتماد الجمعية: {اسم_المشرف} {الختم} {توقيع_المشرف}';
 
 // PDF مؤقت (النسخة التجريبية فقط؛ الميثاق الحقيقي يولّد من قالب Google Docs)
+// الميثاق الفعلي: الكليشة المرفوعة خلفية، والنص من المكتبة أو من البرنامج
+async function cfRenderCharter(job) {
+  const lh = J((await cfRaw({ fx: 'kv.get', a: ['LETTERHEAD'] })), null);
+  const out = { text: job.text || '', map: job.map || {}, append: job.append || [], images: {}, layout: lh || {}, letterhead: null };
+  if (lh && lh.id) { const f = await cfRaw({ fx: 'file.get', a: [lh.id] }); if (f) out.letterhead = { b64: f.b64, mime: f.mime }; }
+  const im = job.images || {};
+  for (const k of Object.keys(im)) {
+    if (!im[k][0]) continue;
+    const f = await cfRaw({ fx: 'file.get', a: [im[k][0]] });
+    if (f) out.images[k] = { b64: f.b64, w: im[k][1], h: im[k][2] };
+  }
+  try { return await renderCharter(out); }
+  catch (e) { if (out.letterhead) { out.letterhead = null; return await renderCharter(out); } throw e; }   // كليشة تالفة: نكمل بلا خلفية
+}
 function cfTinyPdf(job) {
   const lines = ['Gheras charter (Cloudflare test preview)', 'Reg: ' + String((job.map || {})['رقم_التسجيل'] || ''), 'Generated: ' + new Date().toISOString()];
   const content = 'BT /F1 14 Tf 60 780 Td ' + lines.map(function (l, i) { return (i ? '0 -22 Td ' : '') + '(' + l.replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '') + ') Tj'; }).join(' ') + ' ET';

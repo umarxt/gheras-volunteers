@@ -1016,7 +1016,7 @@
     return o;
   }
   let setSec = "managers";
-  const SET_SECS = [["managers", "المدراء والمدير المالي"], ["charters", "المواثيق"], ["seals", "الأختام والتواقيع"], ["org", "بيانات الجمعية والتنبيهات"], ["ops", "التشغيل والمسير"], ["channels", "الواتساب والرموز"]];
+  const SET_SECS = [["managers", "المدراء والمدير المالي"], ["charters", "المواثيق"], ["letterhead", "الكليشة"], ["seals", "الأختام والتواقيع"], ["org", "بيانات الجمعية والتنبيهات"], ["ops", "التشغيل والمسير"], ["channels", "الواتساب والرموز"]];
   function viewSettings() {
     const st = D.settings || {}, wa = st.wa || {};
     $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "الإعدادات الرئيسية", "المدراء والمدير المالي، ومكتبة المواثيق، والأختام والتواقيع، وبيانات الجمعية، وتشغيل المشاريع")}
@@ -1035,7 +1035,7 @@
       </div></div>
       <div class="card"><h2 class="card-title">رمز دخول اللوحة</h2><div class="grid grid-2">${fld("nc1", "الرمز الجديد", inp("nc1", "", 'type="password" autocomplete="new-password" dir="ltr"'))}${fld("nc2", "أعد كتابته", inp("nc2", "", 'type="password" autocomplete="new-password" dir="ltr"'))}</div><p class="hint" style="margin-top:8px">اتركه فارغا إذا ما تبي تغيّره.</p></div></div>
       <div class="row-actions" id="setBar" style="margin-top:18px" hidden><button class="btn btn-primary" type="button" id="setSave">حفظ الإعدادات</button><span style="flex:1"></span><button class="btn btn-ghost" type="button" id="logout">تسجيل الخروج</button></div></div>`;
-    const DYN = ["managers", "charters", "seals", "org"], STAT = ["org", "ops", "channels"];
+    const DYN = ["managers", "charters", "letterhead", "seals", "org"], STAT = ["org", "ops", "channels"];
     const showSec = (k) => {
       setSec = k;
       $$("#setNav [data-sec]").forEach((b) => b.setAttribute("aria-selected", b.dataset.sec === k));
