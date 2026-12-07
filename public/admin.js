@@ -105,7 +105,7 @@
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
     tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
-    document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME } }));
+    document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME, badges: { regs: D && D.regs ? (D.regs.filter((r) => r.status === S_.PENDING).length || "") : "" }, kids: { settings: typeof SET_SECS !== "undefined" && isAdmin() ? SET_SECS : null } } }));
     VIEWS[t]();
     window.scrollTo(0, 0);
   }

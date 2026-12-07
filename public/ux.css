@@ -109,11 +109,6 @@ body.scrolled .topbar { box-shadow: 0 6px 20px rgba(10,20,40,.10); }
 body.scrolled .topbar-inner { height: 50px; }
 body.scrolled .topbar-logo { transform: scale(.88); transform-origin: right center; }
 .topbar-logo { transition: transform var(--dur-medium) var(--ease-out); }
-.side { position: fixed; }
-.ux-ind { position: absolute; inset-inline: 14px; inset-block-start: 0; height: 44px; border-radius: 14px; background: color-mix(in srgb, var(--teal) 15%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 28%, transparent); transition: transform var(--dur-slow) var(--ease-out); pointer-events: none; z-index: 0; }
-.side { position: fixed; }
-.side > * { position: relative; z-index: 1; }
-body.ux-ind-on .side-item[aria-current="page"] { background: transparent; box-shadow: none; }
 .ux-top { position: fixed; z-index: 44; inset-block-end: 24px; inset-inline-end: auto; inset-inline-start: 24px; width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(10,20,40,.25); display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity var(--dur-medium) var(--ease-out), transform var(--dur-medium) var(--ease-out); }
 .ux-top.show { opacity: 1; transform: none; pointer-events: auto; }
 .ux-top svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -151,7 +146,6 @@ body.ux-ind-on .side-item[aria-current="page"] { background: transparent; box-sh
 }
 .code-well .ux-pw-btn { background: transparent; box-shadow: none; width: 40px; height: 40px; min-height: 40px; min-width: 40px; }
 .code-well .ux-pw-btn:hover { background: rgba(255,255,255,.1); }
-.side > .ux-ind { position: absolute; z-index: 0; }
 
 /* ——— إشعارات من الأعلى بنمط أبل ——— */
 .ux-toasts { inset-block-start: calc(10px + env(safe-area-inset-top, 0px)); inset-block-end: auto; inset-inline: 0; margin-inline: auto; flex-direction: column; align-items: center; width: min(420px, calc(100vw - 24px)); }
@@ -176,3 +170,19 @@ body.ux-ind-on .side-item[aria-current="page"] { background: transparent; box-sh
 .ux-toast .ti:active { transform: scale(.9); }
 @media (max-width: 860px) { .ux-toasts { inset-block-start: calc(8px + env(safe-area-inset-top, 0px)); } .ux-toast { animation-name: uxBanner; } }
 @media (prefers-reduced-motion: reduce) { .ux-toast, .ux-toast.out { animation: uxFadeIn 120ms !important; } .ux-toast .ti, .ux-toast .ti svg path { animation: none !important; stroke-dashoffset: 0 !important; } }
+
+/* ═══ زر الحذف: القرص والحلقة (بنمط المرجع) ═══ */
+.btn-danger { position: relative; overflow: hidden; color: #fff; background: linear-gradient(160deg, #2A3040, #14213A); box-shadow: 0 8px 20px rgba(20,33,58,.28), inset 0 1px 0 rgba(255,255,255,.12); transition: width 440ms var(--spring, cubic-bezier(.34,1.35,.5,1)), border-radius 440ms, background 300ms, transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-base); }
+.btn-danger:hover:not(:disabled) { background: linear-gradient(160deg, #343B4F, #1A2A4A); }
+.btn-danger .ux-bin { width: 1.15em; height: 1.15em; margin-inline-end: 8px; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.btn-danger.morph { padding-inline: 0; border-radius: 999px; color: transparent; background: linear-gradient(160deg, #D2473F, #A12821); box-shadow: 0 8px 22px rgba(196,51,43,.4); }
+.btn-danger.morph > :not(.ux-ring) { opacity: 0; }
+.ux-ring { position: absolute; inset: 0; margin: auto; width: 56%; height: 56%; transform: rotate(-90deg); pointer-events: none; }
+.ux-ring circle { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 74; transform-origin: center; animation: ringSpin .9s linear infinite; }
+.ux-ring path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; opacity: 0; }
+.ux-ring.done circle { animation: ringSeal 420ms var(--ease-out) forwards; }
+.ux-ring.done path { opacity: 1; animation: uxDraw 360ms 260ms var(--ease-out) forwards; }
+@keyframes ringSpin { to { transform: rotate(360deg); } }
+@keyframes ringSeal { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .ux-ring circle { animation: none; stroke-dashoffset: 0; } .btn-danger { transition-duration: .01ms; } }
+.btn-danger.morph:disabled, .btn-danger.is-busy:disabled { opacity: 1; }
