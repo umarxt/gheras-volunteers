@@ -156,3 +156,11 @@ body.dark-side .side { }
   .sim-fab { bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 @media (prefers-reduced-motion: reduce) { .side, body.shell main#app, body.shell .footer, .side-list > .ux-ind, .side-list > .ux-lens, .botnav > .ux-ind { transition-duration: .01ms !important; } }
+
+/* إصلاح قصّ الحروف العربية في الشريط السفلي وحقل البحث على الجوال */
+@media (max-width: 860px) {
+  .bot-item span, .bot-item .si-t { overflow: visible; text-overflow: clip; line-height: 1.6; padding-block: 1px; max-width: none; }
+  .bot-item { padding-inline: 0; font-size: 11px; letter-spacing: 0; }
+  #fq, #vq { text-overflow: ellipsis; font-size: 15px; }
+  #fq::placeholder, #vq::placeholder { font-size: 14px; }
+}

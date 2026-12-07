@@ -150,7 +150,7 @@
     $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "العقود", "كل تسجيل وميثاقه، واعتماده بالختم والتوقيع", n(S_.PENDING))}
       <div class="stat-row" role="group" aria-label="تصفية حسب الحالة">${STAT_LIST.map(([s, t, c]) => `<button class="stat" type="button" data-st="${esc(s)}" aria-pressed="${F.status === s}" style="--c:${c}"><b>${toAr(n(s))}</b><span>${t}</span></button>`).join("")}</div>
       <div class="filters">
-        <input class="input" id="fq" type="search" placeholder="ابحث بالاسم أو رقم الهوية أو الجوال أو رقم التسجيل" value="${esc(F.q)}" aria-label="بحث">
+        <input class="input" id="fq" type="search" placeholder="ابحث بالاسم أو الهوية أو الجوال" value="${esc(F.q)}" aria-label="بحث">
         <select class="select" id="fp" aria-label="البرنامج"><option value="">كل البرامج</option>${progOpts.map((p) => `<option ${F.program === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
         <select class="select" id="fn" aria-label="الجنسية"><option value="">كل الجنسيات</option><option value="s" ${F.nat === "s" ? "selected" : ""}>سعودي</option><option value="n" ${F.nat === "n" ? "selected" : ""}>غير سعودي</option></select>
       </div>
