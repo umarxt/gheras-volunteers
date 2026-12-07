@@ -182,10 +182,14 @@
   }
   function addPwToggle(el) {
     if (el._pw) return; el._pw = 1;
-    var host = el.parentElement; host.style.position = host.style.position || "relative";
+    var host = el.parentElement;
+    if (!host.classList.contains("code-well")) { var wr = document.createElement("div"); wr.className = "ux-pw"; host.insertBefore(wr, el); wr.appendChild(el); host = wr; }
+    else host.style.position = host.style.position || "relative";
     var b = document.createElement("button"); b.type = "button"; b.className = "icon-btn ux-pw-btn"; b.setAttribute("aria-label", "إظهار الرمز"); b.setAttribute("aria-pressed", "false");
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-    b.onclick = function () { var show = el.type === "password"; el.type = show ? "text" : "password"; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز"); el.focus(); };
+    var OPEN = b.innerHTML, SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+    b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    b.onclick = function () { var show = el.type === "password", a = el.selectionStart, z = el.selectionEnd; el.type = show ? "text" : "password"; b.innerHTML = show ? SHUT : OPEN; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز"); el.focus({ preventScroll: true }); try { el.setSelectionRange(a, z); } catch (x) {} };
     el.insertAdjacentElement("afterend", b);
   }
   // رفع الملفات: منطقة إفلات + اسم وحجم ومعاينة + رسالة للصيغة أو الحجم الخطأ

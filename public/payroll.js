@@ -49,6 +49,7 @@
         ${stepper(c)}
         <p class="hint" style="margin:12px 0 0">${!c.opened ? (c.id === D.current ? "الدورة جارية: البنود معاينة حية من الحضور المثبت، وتُفتح للاعتماد يوم بدء الدورة التالية." : "لم تُفتح هذه الدورة بعد.") : c.status === "معتمد" ? "اكتمل اعتماد المسير، وتصل كل متطوع رسالة بساعاته قبل الصرف بيوم." : `المسير الآن عند: <strong>${esc(c.stageText)}</strong>`}</p>
         ${c.canApprove ? `<div class="pj-actions" style="margin:14px 0 0"><button class="btn btn-ok btn-lg" type="button" id="payApprove">اعتماد المسير — ${esc(c.stageText)}</button></div>` : ""}
+        ${!c.canApprove && c.opened && c.status !== "معتمد" ? `<p class="hint" style="margin:8px 0 0">لا يظهر زر الاعتماد لحسابك الآن: الاعتماد لصاحب المرحلة الحالية فقط (<strong>${esc(c.stageText)}</strong>)، ويلزم الدخول بحسابه الشخصي، لا برمز الإدارة.</p>` : ""}
         ${D.approvals.length ? `<p class="hint" style="margin:10px 0 0">${D.approvals.map((a) => `${esc(stageName(a.stage))}: ${esc(a.by)} ${A.fmtDT(a.at)}${a.note ? " (" + esc(a.note) + ")" : ""}`).join(" — ")}</p>` : ""}
       </div>
       ${warn}
