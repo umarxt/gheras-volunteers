@@ -29,7 +29,13 @@
     function start() { t0 = Date.now(); timer = setTimeout(function () { dismiss(el); }, left); }
     function pause() { clearTimeout(timer); left -= Date.now() - t0; if (left < 1200) left = 1200; }
     if (type !== "error") { start(); el.addEventListener("mouseenter", pause); el.addEventListener("mouseleave", start); el.addEventListener("focusin", pause); el.addEventListener("focusout", start); }
-    $(".tx", el).onclick = function () { dismiss(el); };
+    $(".tx", el).onclick = function (e) { e.stopPropagation(); dismiss(el); };
+    // تفاعل: اضغط للإغلاق، أو اسحب للأعلى
+    var sy = null, dy = 0;
+    el.addEventListener("pointerdown", function (e) { if (e.target.closest("button")) return; sy = e.clientY; dy = 0; el.classList.add("drag"); try { el.setPointerCapture(e.pointerId); } catch (x) {} pause(); });
+    el.addEventListener("pointermove", function (e) { if (sy == null) return; dy = Math.min(0, e.clientY - sy); el.style.transform = "translateY(" + dy + "px)"; el.style.opacity = String(1 + dy / 120); });
+    el.addEventListener("pointerup", function () { if (sy == null) return; var moved = dy; sy = null; el.classList.remove("drag"); if (moved < -24 || moved === 0) { dismiss(el); } else { el.style.transform = ""; el.style.opacity = ""; if (type !== "error") start(); } });
+    el.addEventListener("pointercancel", function () { sy = null; el.classList.remove("drag"); el.style.transform = ""; el.style.opacity = ""; });
     if (action) { var ab = $(".ta", el); ab.textContent = action.label; ab.onclick = function () { dismiss(el); if (action.onClick) action.onClick(); }; }
     return el;
   }
