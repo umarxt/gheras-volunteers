@@ -123,9 +123,11 @@
         <select class="select" id="fp" aria-label="البرنامج"><option value="">كل البرامج</option>${progOpts.map((p) => `<option ${F.program === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
         <select class="select" id="fn" aria-label="الجنسية"><option value="">كل الجنسيات</option><option value="s" ${F.nat === "s" ? "selected" : ""}>سعودي</option><option value="n" ${F.nat === "n" ? "selected" : ""}>غير سعودي</option></select>
       </div>
+      <div class="ux-chips" id="regMeta" aria-live="polite"></div>
       <div class="reg-list" id="regList"></div></div>`;
     drawRegs();
-    $("#fq").addEventListener("input", (e) => { F.q = e.target.value; drawRegs(); });
+    let fqT; $("#fq").addEventListener("input", (e) => { F.q = e.target.value; clearTimeout(fqT); fqT = setTimeout(drawRegs, 300); });
+    $("#regMeta").addEventListener("click", (e) => { const b = e.target.closest("[data-clr]"); if (b) clearFilter(b.dataset.clr); });
     $("#fp").addEventListener("change", (e) => { F.program = e.target.value; drawRegs(); });
     $("#fn").addEventListener("change", (e) => { F.nat = e.target.value; drawRegs(); });
     $(".stat-row").addEventListener("click", (e) => { const b = e.target.closest("[data-st]"); if (!b) return; F.status = b.dataset.st; $$(".stat").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawRegs(); });
@@ -139,7 +141,16 @@
         <span><span class="nm">${esc(r.name)}</span><small><bdi dir="ltr">${esc(r.regId)}</bdi> — ${esc(r.nationality)}</small></span>
         <span class="pg">${esc(r.programName)}</span>
         <span class="dt"><small>${T.fmtDate(r.created)}</small></span>
-        <span class="st" data-s="${esc(r.status)}">${esc(r.status)}</span></button>`).join("") : `<p class="empty">${D.regs.length ? "لا نتائج مطابقة" : "لا توجد تسجيلات بعد"}</p>`;
+        <span class="st" data-s="${esc(r.status)}">${esc(r.status)}</span></button>`).join("") : (D.regs.length
+      ? `<div class="empty"><p style="margin:0">ما لقينا نتائج${F.q ? ` لـ «${esc(F.q)}»` : ""}</p><button class="btn btn-line" type="button" data-clr="all">مسح الفلاتر</button></div>`
+      : `<div class="empty"><p style="margin:0">لا توجد تسجيلات بعد. أول ما يسجّل متطوع يظهر هنا.</p><a class="btn btn-line" href="index.html" target="_blank" rel="noopener">فتح صفحة التسجيل</a></div>`);
+    const chips = [[F.q && "q", F.q ? `بحث: ${F.q}` : ""], [F.status && "status", F.status], [F.program && "program", F.program], [F.nat && "nat", F.nat === "s" ? "سعودي" : "غير سعودي"]].filter((c) => c[0]);
+    const meta = $("#regMeta"); if (meta) meta.innerHTML = (chips.length ? `<span>${toAr(list.length)} نتيجة</span>` : "") + chips.map(([k, t]) => `<span class="ux-chip">${esc(t)}<button type="button" data-clr="${k}" aria-label="إزالة الفلتر">×</button></span>`).join("") + (chips.length > 1 ? '<button class="link-btn" type="button" data-clr="all">مسح الكل</button>' : "");
+    const lst = $("#regList"); if (lst && !lst._clr) { lst._clr = 1; lst.addEventListener("click", (e) => { const b = e.target.closest("[data-clr]"); if (b) clearFilter(b.dataset.clr); }); }
+  }
+  function clearFilter(k) {
+    if (k === "all") { F.q = ""; F.status = ""; F.program = ""; F.nat = ""; } else F[k] = "";
+    viewRegs();
   }
 
   function copyText(t, msg) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => K.toast(msg || "نُسخ")).catch(() => K.toast(t)); }

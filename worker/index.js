@@ -9,7 +9,7 @@ export default {
     if (u.pathname === '/api') return worker.fetch(req, env, ctx);
     let p = decodeURIComponent(u.pathname);
     if (p.endsWith('/')) p += 'index.html';
-    if (!A[p]) return new Response('not found', { status: 404, headers: SEC });
+    if (!A[p]) { const nf = A['/404.html']; if (nf && (req.headers.get('accept') || '').includes('text/html')) return new Response(bytes('/404.html'), { status: 404, headers: Object.assign({ 'content-type': nf[0], 'cache-control': 'no-store' }, SEC) }); return new Response('not found', { status: 404, headers: SEC }); }
     const h = Object.assign({ 'content-type': A[p][0], 'cache-control': p.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' }, SEC);
     return new Response(req.method === 'HEAD' ? null : bytes(p), { headers: h });
   },

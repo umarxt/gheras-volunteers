@@ -12,7 +12,7 @@
 
   async function view(quiet) {
     if (!quiet) $("#view").innerHTML = `<div class="wrap step">${A.hero("اللوحة", "اللوحة", "أرقام حية لكل برنامج ومشروع", null)}<p class="empty">جار التحميل…</p></div>`;
-    try { D = await A.call("dashboard"); } catch (e) { if (!quiet) K.toast(e.message, 5000); return; }
+    try { D = await A.call("dashboard"); } catch (e) { if (!quiet) { const w = $("#view .wrap"); if (w && window.UX) UX.retry(w.querySelector(".ux-skel") || w.querySelector(".empty") || w, () => view(), "تعذر تحميل اللوحة. تأكد من الاتصال وحاول مرة أخرى."); else K.toast(e.message, 5000); } return; }
     if (A.tab !== "dashboard") return;
     draw();
     clearInterval(timer);

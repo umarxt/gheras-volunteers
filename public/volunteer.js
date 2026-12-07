@@ -478,6 +478,10 @@
   function focusBad(bad) {
     const el = $(`[data-f="${bad[0]}"]`);
     if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); const i = $("input,textarea", el); if (i && i.type !== "radio" && i.type !== "checkbox" && i.type !== "file") setTimeout(() => i.focus({ preventScroll: true }), 300); }
+    const n = $$("#screenSteps .input.bad, #screenSteps .seg.bad, #screenSteps .sigpad.bad, #screenSteps .agree.bad").length || bad.length;
+    const old = $("#screenSteps .ux-sum"); if (old) old.remove();
+    const first = $("#screenSteps .card");
+    if (first) { const sm = document.createElement("div"); sm.className = "ux-sum"; sm.setAttribute("role", "alert"); sm.textContent = n === 1 ? "فيه حقل يحتاج مراجعة، وعلّمناه لك بالأحمر" : `فيه ${toAr(n)} حقول تحتاج مراجعة، وعلّمناها لك بالأحمر`; first.parentNode.insertBefore(sm, first); }
     K.toast("راجع الحقول المظللة");
   }
   function prev() {

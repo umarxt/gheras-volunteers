@@ -1,0 +1,154 @@
+/* التفاعلات الدقيقة — غراس. حركة transform وopacity فقط، ومتغيرات موحدة، وتحترم تقليل الحركة. */
+:root {
+  --dur-fast: 100ms; --dur-base: 150ms; --dur-medium: 200ms; --dur-slow: 280ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ok-c: #2E8B57; --warn-c: #B7791F; --info-c: var(--accent);
+}
+html { scroll-behavior: smooth; }
+body { line-height: 1.7; letter-spacing: 0; }
+
+/* تخطَّ للمحتوى */
+.skip-link { position: fixed; inset-block-start: 8px; inset-inline-start: 8px; z-index: 200; padding: 12px 18px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); text-decoration: none; transform: translateY(-160%); transition: transform var(--dur-medium) var(--ease-out); }
+.skip-link:focus { transform: none; }
+
+/* ——— الأزرار ——— */
+button, .btn, .icon-btn, .x-btn, .link-btn, .stat, .reg-row, .side-item, .bot-item, .sheet-item { -webkit-tap-highlight-color: transparent; }
+.btn, .icon-btn, .x-btn, .link-btn, .stat, .reg-row, .side-item, .bot-item { transition: background-color var(--dur-base), color var(--dur-base), box-shadow var(--dur-base), border-color var(--dur-base), transform var(--dur-fast) var(--ease-out), opacity var(--dur-base); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .x-btn:active, .stat:active, .reg-row:active, .side-item:active, .bot-item:active, .sheet-item:active { transform: scale(.97); }
+.btn:hover:not(:disabled) { filter: brightness(1.04); }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; border-radius: 10px; }
+.input:focus-visible, .textarea:focus-visible, .select:focus-visible { outline: none; }
+.btn:disabled, .btn[aria-disabled="true"], button:disabled { cursor: not-allowed; }
+.btn, .icon-btn, .x-btn, .link-btn { min-height: 44px; }
+.icon-btn, .x-btn { min-width: 44px; }
+.btn-sm { min-height: 44px; }
+.btn-danger { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); color: var(--danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 35%, transparent); }
+.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); }
+.btn.is-busy { position: relative; pointer-events: none; }
+.btn .ux-spin, .ux-spin { display: inline-block; width: 1.05em; height: 1.05em; margin-inline-end: 8px; vertical-align: -.15em; border-radius: 50%; border: 2px solid currentColor; border-inline-end-color: transparent; animation: uxSpin .7s linear infinite; }
+.btn .ux-check { display: inline-block; width: 1.1em; height: 1.1em; margin-inline-end: 8px; vertical-align: -.2em; }
+.btn .ux-check path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: uxDraw var(--dur-slow) var(--ease-out) forwards; }
+.btn.is-fail { animation: uxShake .35s; }
+@keyframes uxSpin { to { transform: rotate(360deg); } }
+@keyframes uxDraw { to { stroke-dashoffset: 0; } }
+@keyframes uxShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+/* ——— التحميل: هيكل رمادي بلمعة من اليمين لليسار ——— */
+.ux-sk { border-radius: 12px; background: linear-gradient(270deg, var(--chip) 0%, color-mix(in srgb, var(--chip) 40%, var(--surface)) 50%, var(--chip) 100%); background-size: 220% 100%; animation: uxShimmer 1.4s linear infinite; }
+@keyframes uxShimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.ux-skel { opacity: 0; animation: uxFade var(--dur-medium) 300ms var(--ease-out) forwards; }
+.ux-skel .sk-h { height: 34px; width: 220px; max-width: 60%; margin: 30px 0 12px; }
+.ux-skel .sk-p { height: 16px; width: 340px; max-width: 80%; margin-bottom: 26px; }
+.ux-skel .sk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.ux-skel .sk-tile { height: 96px; border-radius: 18px; }
+.ux-skel .sk-card { height: 150px; border-radius: 22px; margin-bottom: 16px; }
+@keyframes uxFade { to { opacity: 1; } }
+#view > .wrap, .screen:not([hidden]) > .wrap { animation: uxIn var(--dur-medium) var(--ease-out); }
+@keyframes uxIn { from { opacity: 0; } }
+.prog-art img, .ux-fileinfo img, .card img { background: var(--chip); }
+.ux-bar { height: 8px; border-radius: 9px; background: var(--chip); overflow: hidden; }
+.ux-bar > i { display: block; height: 100%; width: 100%; transform-origin: right; transform: scaleX(0); background: linear-gradient(270deg, var(--teal), var(--green)); transition: transform var(--dur-slow) var(--ease-out); }
+
+/* ——— الحقول ——— */
+.field .err:not([hidden]) { display: flex; gap: 6px; align-items: flex-start; color: var(--danger); animation: uxSlideDown var(--dur-medium) var(--ease-out); }
+.field .err:not([hidden])::before { content: ""; flex: none; width: 16px; height: 16px; margin-top: 4px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 8v5M12 16.5v.5' stroke='%23000' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='12' cy='12' r='9.5' stroke='%23000' stroke-width='2' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 8v5M12 16.5v.5' stroke='%23000' stroke-width='2.4' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='12' cy='12' r='9.5' stroke='%23000' stroke-width='2' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; }
+@keyframes uxSlideDown { from { opacity: 0; transform: translateY(-6px); } }
+.field { position: relative; }
+.field.ux-ok > .input { border-color: color-mix(in srgb, var(--ok-c) 55%, var(--line)); padding-inline-end: 40px; }
+.field.ux-ok::after { content: ""; position: absolute; inset-inline-end: 14px; width: 18px; height: 18px; inset-block-start: 40px; background: var(--ok-c); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' stroke='%23000' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' stroke='%23000' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; animation: uxPop var(--dur-medium) var(--ease-out); pointer-events: none; }
+@keyframes uxPop { from { opacity: 0; transform: scale(.6); } }
+.opt-tag { color: var(--muted); font-size: 13px; margin-inline-start: 6px; }
+.ux-pw { position: relative; display: block; }
+.code-well .ux-pw-btn { color: rgba(255,255,255,.8); inset-inline-end: auto; inset-inline-start: 6px; }
+.code-well input { padding-inline-start: 50px; }
+.ux-pw-btn { position: absolute; inset-inline-end: 6px; inset-block-start: 50%; transform: translateY(-50%); }
+.ux-sum { display: flex; gap: 10px; align-items: center; padding: 12px 16px; margin-bottom: 14px; border-radius: 14px; background: var(--danger-bg); color: var(--danger); animation: uxSlideDown var(--dur-medium) var(--ease-out); }
+/* رفع الملفات: منطقة إفلات */
+input[type="file"] { width: 100%; padding: 18px 14px; border: 2px dashed var(--line); border-radius: 16px; background: var(--well); color: var(--ink-2); cursor: pointer; transition: border-color var(--dur-base), background-color var(--dur-base); }
+input[type="file"]:hover, input[type="file"].ux-over { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 9%, var(--surface)); }
+input[type="file"]::file-selector-button { margin-inline-end: 12px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font: inherit; cursor: pointer; }
+.ux-fileinfo { display: flex; gap: 12px; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--well); font-size: 14px; animation: uxSlideDown var(--dur-medium) var(--ease-out); }
+.ux-fileinfo img { width: 48px; height: 48px; object-fit: cover; border-radius: 10px; aspect-ratio: 1; }
+.ux-fileinfo.bad { background: var(--danger-bg); color: var(--danger); }
+.ux-fileinfo small { color: var(--muted); display: block; }
+
+/* ——— الرسائل المنبثقة ——— */
+#toast { display: none !important; }
+.ux-toasts { position: fixed; z-index: 120; inset-block-end: 20px; inset-inline-end: 20px; display: flex; flex-direction: column-reverse; gap: 10px; width: min(380px, calc(100vw - 32px)); pointer-events: none; }
+.ux-toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-soft); box-shadow: 0 12px 32px rgba(10,20,40,.18); animation: uxToastIn var(--dur-medium) var(--ease-out); }
+.ux-toast.out { animation: uxToastOut 140ms var(--ease-in) forwards; }
+.ux-toast .ti { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--c); }
+.ux-toast .ti svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.ux-toast .tm { flex: 1; min-width: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.ux-toast .ta { flex: none; border: 0; background: transparent; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; padding: 6px 10px; border-radius: 10px; }
+.ux-toast .tx { flex: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; width: 32px; height: 32px; border-radius: 50%; font-size: 18px; line-height: 1; }
+.ux-toast[data-t="success"] { --c: var(--ok-c); } .ux-toast[data-t="error"] { --c: var(--danger); } .ux-toast[data-t="warn"] { --c: var(--warn-c); } .ux-toast[data-t="info"] { --c: var(--accent); }
+@keyframes uxToastIn { from { opacity: 0; transform: translateY(10px); } }
+@keyframes uxToastOut { to { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 860px) { .ux-toasts { inset-block-end: auto; inset-block-start: calc(10px + env(safe-area-inset-top, 0px)); inset-inline: 0; margin-inline: auto; flex-direction: column; } .ux-toast { animation-name: uxToastInTop; } @keyframes uxToastInTop { from { opacity: 0; transform: translateY(-10px); } } }
+
+/* ——— الحالات الفارغة والأخطاء ——— */
+.empty { line-height: 1.8; }
+.empty .ux-eic { display: block; width: 56px; height: 56px; margin: 0 auto 10px; color: var(--muted); opacity: .75; }
+.empty .ux-eic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.empty .btn { margin-top: 14px; }
+.ux-retry { text-align: center; padding: 26px 16px; color: var(--ink-2); }
+.ux-retry p { margin: 0 0 12px; }
+.ux-offline { position: fixed; z-index: 150; inset-block-start: 0; inset-inline: 0; padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top, 0px)); text-align: center; color: #fff; background: var(--danger); font-size: 15px; transform: translateY(-110%); transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-base); }
+.ux-offline.show { transform: none; } .ux-offline.back { background: var(--ok-c); }
+.ux-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: -6px 0 14px; font-size: 14px; color: var(--muted); }
+.ux-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 980px; background: var(--chip); color: var(--ink-2); animation: uxPop var(--dur-medium) var(--ease-out); }
+.ux-chip button { border: 0; background: transparent; color: inherit; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 16px; line-height: 1; }
+.ux-chip button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+
+/* ——— التنقل ——— */
+.topbar { transition: box-shadow var(--dur-base), background-color var(--dur-base); }
+.topbar-inner { transition: height var(--dur-medium) var(--ease-out); }
+body.scrolled .topbar { box-shadow: 0 6px 20px rgba(10,20,40,.10); }
+body.scrolled .topbar-inner { height: 50px; }
+body.scrolled .topbar-logo { transform: scale(.88); transform-origin: right center; }
+.topbar-logo { transition: transform var(--dur-medium) var(--ease-out); }
+.side { position: fixed; }
+.ux-ind { position: absolute; inset-inline: 14px; inset-block-start: 0; height: 44px; border-radius: 14px; background: color-mix(in srgb, var(--teal) 15%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 28%, transparent); transition: transform var(--dur-slow) var(--ease-out); pointer-events: none; z-index: 0; }
+.side { position: fixed; }
+.side > * { position: relative; z-index: 1; }
+body.ux-ind-on .side-item[aria-current="page"] { background: transparent; box-shadow: none; }
+.ux-top { position: fixed; z-index: 44; inset-block-end: 24px; inset-inline-end: auto; inset-inline-start: 24px; width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(10,20,40,.25); display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity var(--dur-medium) var(--ease-out), transform var(--dur-medium) var(--ease-out); }
+.ux-top.show { opacity: 1; transform: none; pointer-events: auto; }
+.ux-top svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 860px) { .ux-top { inset-block-end: calc(var(--bot-h, 66px) + 20px + env(safe-area-inset-bottom, 0px)); } }
+.navsheet { transition: opacity var(--dur-medium); }
+
+/* ——— القوائم ——— */
+.reg-row, .sup-row, .rep-item { transition: background-color var(--dur-base), box-shadow var(--dur-base), transform var(--dur-base) var(--ease-out); }
+@media (hover: hover) { .reg-row:hover, .sup-row:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(10,20,40,.10); } }
+.ux-new { animation: uxNew var(--dur-medium) var(--ease-out), uxHi 2s ease-out; }
+@keyframes uxNew { from { opacity: 0; transform: translateY(10px); } }
+@keyframes uxHi { from { background-color: color-mix(in srgb, var(--lime) 35%, var(--surface)); } }
+.st, .st-chip, .chip { transition: background-color var(--dur-medium), color var(--dur-medium); }
+
+/* ——— النوافذ ——— */
+.modal:not([hidden]) .modal-box { animation: uxModal var(--dur-slow) var(--ease-out); }
+.modal:not([hidden]) .modal-back { animation: uxFadeIn var(--dur-slow) var(--ease-out); }
+@keyframes uxModal { from { opacity: 0; transform: scale(.95); } }
+@keyframes uxFadeIn { from { opacity: 0; } }
+@media (max-width: 640px) { @keyframes uxModal { from { opacity: 0; transform: translateY(40px); } } }
+.ux-dialog { position: fixed; inset: 0; z-index: 160; display: grid; place-items: center; padding: 16px; background: rgba(8,16,30,.5); animation: uxFadeIn var(--dur-medium); }
+.ux-dialog > div { width: min(420px, 100%); padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 24px 60px rgba(0,0,0,.3); animation: uxModal var(--dur-slow) var(--ease-out); }
+.ux-dialog h3 { margin: 0 0 8px; font-size: 19px; font-weight: 500; } .ux-dialog p { margin: 0 0 20px; color: var(--ink-2); }
+.ux-dialog .row { display: flex; gap: 10px; justify-content: flex-start; flex-wrap: wrap; }
+
+/* ——— بهجة خفيفة ——— */
+.ux-confetti { position: fixed; inset: 0; z-index: 140; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .ux-sk { animation: none; } .ux-toast, .ux-toast.out, .ux-chip, .ux-fileinfo, .ux-sum { animation: uxFadeIn 120ms !important; }
+  .modal:not([hidden]) .modal-box, .ux-dialog > div { animation: uxFadeIn 120ms !important; }
+  .ux-top, .ux-ind { transition: opacity 120ms !important; }
+  .ux-confetti { display: none; }
+}
+.code-well .ux-pw-btn { background: transparent; box-shadow: none; width: 40px; height: 40px; min-height: 40px; min-width: 40px; }
+.code-well .ux-pw-btn:hover { background: rgba(255,255,255,.1); }
+.side > .ux-ind { position: absolute; z-index: 0; }
