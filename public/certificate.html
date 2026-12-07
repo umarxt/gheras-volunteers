@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D2142">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>شهادة خبرة تطوعية — تطوع غراس</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <style>
+    @font-face { font-family: "Gheras"; src: url("assets/fonts/din-next-arabic.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root { --navy: #1C437D; --ink: #14213A; --teal: #27B5C1; --green: #6CBD53; --lime: #A9CF45; --muted: #5B6B86; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Gheras, Tahoma, sans-serif; color: var(--ink); background: #EEF2F7; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .bar { display: flex; gap: 10px; justify-content: center; padding: 16px; flex-wrap: wrap; }
+    .btn { font: inherit; font-size: 16px; border: 0; border-radius: 12px; padding: 11px 22px; cursor: pointer; background: var(--navy); color: #fff; }
+    .btn.line { background: #fff; color: var(--navy); box-shadow: inset 0 0 0 1.5px var(--navy); }
+    .sheet { width: min(297mm, 100%); aspect-ratio: 297 / 210; margin: 0 auto 24px; background: #fff; position: relative; overflow: hidden; box-shadow: 0 10px 40px rgba(20, 33, 58, .12); container-type: inline-size; }
+    .frame { position: absolute; inset: 2.2cqw; border: .25cqw solid var(--navy); border-radius: 1.2cqw; }
+    .frame::after { content: ""; position: absolute; inset: .7cqw; border: .1cqw solid var(--teal); border-radius: .8cqw; }
+    .band { position: absolute; top: 0; inset-inline: 0; height: 1cqw; background: linear-gradient(90deg, var(--navy), var(--teal), var(--green), var(--lime)); }
+    .pattern { position: absolute; inset-inline-start: -6cqw; bottom: -6cqw; width: 30cqw; height: 30cqw; background: url("assets/pattern-teal.svg") center / cover; opacity: .08; }
+    .in { position: absolute; inset: 5cqw 7cqw; display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .logo { height: 8cqw; }
+    .kicker { margin: 1.6cqw 0 0; font-size: 1.5cqw; color: var(--teal); letter-spacing: .05em; }
+    h1 { margin: .3cqw 0 1.8cqw; font-size: 4cqw; font-weight: 700; color: var(--navy); }
+    .lead { margin: 0; font-size: 1.7cqw; color: var(--muted); }
+    .name { margin: .8cqw 0; font-size: 3.4cqw; font-weight: 700; color: var(--ink); }
+    .body { margin: 0; font-size: 1.75cqw; line-height: 1.9; max-width: 72cqw; }
+    .body b { color: var(--navy); font-weight: 700; }
+    .hours { display: inline-flex; align-items: baseline; gap: .6cqw; margin: 1.4cqw 0 0; padding: .8cqw 2.4cqw; border-radius: 99cqw; background: linear-gradient(90deg, rgba(39, 181, 193, .12), rgba(108, 189, 83, .12)); }
+    .hours b { font-size: 3cqw; color: var(--navy); }
+    .hours span { font-size: 1.6cqw; color: var(--muted); }
+    .foot { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; font-size: 1.25cqw; color: var(--muted); }
+    .foot .sig { text-align: center; min-width: 22cqw; }
+    .foot .sig i { display: block; height: .1cqw; background: #C9D3E1; margin: 3cqw 0 .6cqw; }
+    .foot .meta { text-align: start; line-height: 1.7; }
+    .foot .meta bdi { color: var(--ink); }
+    .msg { max-width: 560px; margin: 12vh auto; padding: 28px; background: #fff; border-radius: 18px; text-align: center; box-shadow: 0 10px 40px rgba(20, 33, 58, .1); }
+    .msg h2 { margin: 0 0 8px; color: var(--navy); }
+    .msg p { margin: 0; color: var(--muted); line-height: 1.8; }
+    .ok { color: var(--green) !important; font-weight: 700; }
+    @page { size: A4 landscape; margin: 0; }
+    @media print {
+      body { background: #fff; }
+      .bar { display: none; }
+      .sheet { width: 297mm; height: 210mm; aspect-ratio: auto; margin: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="host"><div class="msg"><h2>لحظة…</h2><p>نجهز الشهادة</p></div></div>
+  <script src="config.js?v=20261206h"></script>
+  <script src="api.js?v=20261206h"></script>
+  <script>
+  (function () {
+    "use strict";
+    const T = TG, esc = T.esc, toAr = T.toAr, host = document.getElementById("host");
+    const hashT = (location.hash.match(/[#&]t=([A-Za-z0-9]+)/) || [])[1];
+    const verify = (location.hash.match(/[#&]v=([A-Za-z0-9-]+)/) || [])[1];
+    const msg = (t, s, cls) => { host.innerHTML = `<div class="msg"><h2 class="${cls || ""}">${t}</h2><p>${s}</p></div>`; };
+    const verifyUrl = (serial) => location.origin + location.pathname + "#v=" + serial;
+    if (verify) {
+      T.call("certVerify", { serial: verify })
+        .then((r) => msg("شهادة صحيحة", `صادرة من جمعية غراس لتنمية الطفل إلى <strong>${esc(r.name)}</strong> عن تطوعه في «${esc(r.program)}»${r.role ? " بدور " + esc(r.role) : ""}، بعدد ${toAr(r.hours)} ساعة معتمدة.`, "ok"))
+        .catch((e) => msg("لم نتحقق من الشهادة", esc(e.message)));
+      return;
+    }
+    if (!hashT) { msg("الرابط غير صحيح", "افتح الشهادة من صفحة متابعة تسجيلك."); return; }
+    history.replaceState(null, "", location.pathname + "#t=" + hashT);
+    T.call("certificate", { token: hashT }).then((d) => {
+      const c = d.cert, period = c.from && c.to ? (c.from === c.to ? `يوم ${T.fmtDate(c.from)}` : `في الفترة من ${T.fmtDate(c.from)} إلى ${T.fmtDate(c.to)}`) : "";
+      document.title = "شهادة خبرة تطوعية — " + c.name;
+      host.innerHTML = `<div class="bar"><button class="btn" id="pr" type="button">اطبع أو احفظ PDF</button><button class="btn line" id="cp" type="button">انسخ رابط التحقق</button></div>
+        <div class="sheet"><div class="band"></div><div class="pattern"></div><div class="frame"></div>
+          <div class="in">
+            <img class="logo" src="assets/logo.png" alt="جمعية غراس لتنمية الطفل">
+            <p class="kicker">تطوع غراس</p>
+            <h1>شهادة خبرة تطوعية</h1>
+            <p class="lead">تشهد جمعية غراس لتنمية الطفل بأن المتطوع/ة</p>
+            <p class="name">${esc(c.name)}</p>
+            <p class="body">${c.nationalId ? `صاحب/ة الهوية <bdi dir="ltr">${esc(c.nationalId)}</bdi>، ` : ""}تطوّع/ت ${c.role ? `بدور <b>${esc(c.role)}</b> ` : ""}في <b>${esc(c.program)}</b>${c.gherasProgram ? ` ضمن برنامج <b>${esc(c.gherasProgram)}</b>` : ""} ${esc(period)}، وأتمّ/ت ${toAr(c.days)} ${c.days > 2 && c.days < 11 ? "أيام" : "يوما"} من الحضور المثبت. ونشكر له/ا عطاءه/ا، ونتمنى له/ا التوفيق.</p>
+            <div class="hours"><b>${toAr(c.hours)}</b><span>ساعة تطوعية معتمدة</span></div>
+            <div class="foot">
+              <div class="meta">رقم الشهادة: <bdi dir="ltr">${esc(c.serial)}</bdi>${c.code ? `<br>كود المتطوع: <bdi dir="ltr">${esc(c.code)}</bdi>` : ""}<br>تاريخ الإصدار: ${esc(T.fmtDate(c.issued))}<br>للتحقق: <bdi dir="ltr" style="font-size:.9em">${esc(verifyUrl(c.serial))}</bdi></div>
+              <div class="sig"><i></i>إدارة البرامج والأثر التنموي</div>
+            </div>
+          </div></div>`;
+      document.getElementById("pr").onclick = () => window.print();
+      document.getElementById("cp").onclick = (e) => {
+        const u = verifyUrl(c.serial);
+        (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => (e.target.textContent = "نُسخ الرابط")).catch(() => prompt("رابط التحقق", u));
+      };
+    }).catch((e) => msg("ما قدرنا نجهز الشهادة", esc(e.message)));
+  })();
+  </script>
+</body>
+</html>

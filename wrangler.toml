@@ -1,0 +1,14 @@
+name = "gheras-volunteers"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "node tools/build-assets.mjs"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gheras-volunteers"
+database_id = "ضع-معرف-القاعدة-هنا"
+
+[vars]
+ENV = "test"   # "prod" عند الإطلاق الرسمي

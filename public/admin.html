@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D2142">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>إدارة تطوع غراس</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/din-next-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try { var t = localStorage.getItem("gheras-theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="kit.css?v=20261206h">
+  <link rel="stylesheet" href="app.css?v=20261206h">
+</head>
+<body class="admin stage-mode">
+
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <img class="topbar-logo logo-color" src="assets/logo.png" alt="غراس"><img class="topbar-logo logo-white" src="assets/logo-white.png" alt="" aria-hidden="true">
+      <div class="topbar-mid"><nav class="tabs" id="tabs" role="tablist" aria-label="أقسام اللوحة"></nav></div>
+      <div class="topbar-end">
+        <span class="me-name" id="meName"></span>
+        <button class="icon-btn out-btn" id="outBtn" type="button" aria-label="تسجيل الخروج" title="تسجيل الخروج" hidden><svg viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg></button>
+        <button class="tt" id="themeToggle" type="button" aria-label="الوضع الليلي" aria-pressed="false">
+          <span class="tt-hole" aria-hidden="true"></span>
+          <svg class="tt-man" viewBox="0 0 12 22" aria-hidden="true"><circle cx="6" cy="3.2" r="2.6"/><path class="tt-body" d="M6 6v7.5"/><path class="tt-arm" d="M6 8.5 3 11.5M6 8.5l3 3"/><path class="tt-leg tt-leg-a" d="M6 13.5 3.6 20"/><path class="tt-leg tt-leg-b" d="M6 13.5 8.4 20"/></svg>
+          <span class="tt-knob" aria-hidden="true">
+            <svg class="tt-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg>
+            <svg class="tt-moon" viewBox="0 0 24 24"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z"/></svg>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressFill" style="width:100%"></span></div>
+  </header>
+
+  <main id="app">
+    <section class="screen stage" id="screenGate">
+      <div class="stage-light" aria-hidden="true"></div>
+      <div class="stage-inner">
+        <div class="stage-logo"><span class="halo" aria-hidden="true"></span><img src="assets/logo-white.png" alt="جمعية غراس لتنمية الطفل"></div>
+        <div class="login-card" id="loginCard">
+          <p class="stage-kicker">لوحة الإدارة</p>
+          <h1 class="stage-title">تطوع غراس</h1>
+          <p class="stage-sub" id="gateSub">الإدارة ومديرو المشاريع والمعتمدون</p>
+          <form class="gate-form" id="gateForm" autocomplete="off" novalidate>
+            <label class="login-label" for="accessCode">رمز الدخول أو جوالك</label>
+            <div class="code-well" id="codeWell">
+              <input id="accessCode" type="password" placeholder="الرمز، أو جوال حسابك" required>
+              <svg class="note-man" id="noteMan" viewBox="0 0 22 30" aria-hidden="true"><circle class="head" cx="9" cy="4" r="3.2"/><path d="M9 7.5V18"/><path class="arm-back" d="M9 10 6 15"/><g class="arm-note"><path d="M9 10l5 3.5"/><rect class="notebook" x="13" y="9.5" width="6" height="8" rx="1"/><path class="pen" d="M15 12.5h2.5M15 14.5h2"/></g><path class="leg" d="M9 18 6.5 27"/><path class="leg" d="M9 18l2.5 9"/></svg>
+            </div>
+            <button type="submit" class="portal-btn" id="portalBtn">
+              <span class="btn-label" id="btnLabel"><i class="dot"></i><span id="btnText">دخول</span></span>
+              <span class="portal-scene" aria-hidden="true">
+                <span class="ground"></span>
+                <span class="door"><span class="door-light"></span><span class="door-panel"><i></i></span></span>
+                <svg class="walker" id="walker" viewBox="0 0 16 30"><circle class="head" cx="8" cy="4" r="3.2"/><path d="M8 7.5V18"/><path class="arm arm-a" d="M8 10 5.5 15.5"/><path class="arm arm-b" d="M8 10l2.5 5.5"/><path class="leg leg-a" d="M8 18 5 27"/><path class="leg leg-b" d="M8 18l3 9"/></svg>
+              </span>
+            </button>
+            <p class="portal-caption" id="portalCaption">اضغط للدخول</p>
+            <p class="form-msg" id="gateMsg" role="alert"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen steps" id="screenApp" hidden><div id="view"></div></section>
+  </main>
+
+  <nav class="dock" id="dock" hidden>
+    <div class="dock-inner">
+      <button class="btn btn-ghost" id="dockBack" type="button">رجوع</button>
+      <div class="dock-count" id="dockCount"></div>
+      <button class="btn btn-primary" id="dockSave" type="button">حفظ</button>
+    </div>
+  </nav>
+
+  <!-- نافذة عامة -->
+  <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-back" data-close></div>
+    <div class="modal-box" id="modalBox">
+      <div class="modal-head"><h2 id="modalTitle"></h2><span id="modalHeadExtra"></span><button class="x-btn" type="button" data-close aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="action-bar" id="modalActions" hidden></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="footer" id="footer">
+    <div class="footer-inner">
+      <div class="footer-text">
+        <strong>جمعية غراس لتنمية الطفل</strong>
+        <span>المملكة العربية السعودية — جمعية مسجلة بالمركز الوطني لتنمية القطاع غير الربحي، ترخيص رقم: ١١٩٨</span>
+        <span>الرياض – السويدي الغربي</span>
+      </div>
+      <div class="footer-links">
+        <a href="index.html">صفحة التسجيل</a>
+        <a href="mailto:prog@gheras.sa" dir="ltr">prog@gheras.sa</a>
+        <a href="https://www.Gheras.sa" target="_blank" rel="noopener" dir="ltr">www.Gheras.sa</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js?v=20261206h"></script>
+  <script src="kit.js?v=20261206h"></script>
+  <script src="api.js?v=20261206h"></script>
+  <script src="admin.js?v=20261206h"></script>
+  <script src="portal.js?v=20261206h"></script>
+  <script src="joining.js?v=20261206h"></script>
+  <script src="dashboard.js?v=20261206h"></script>
+  <script src="payroll-xlsx.js?v=20261206h"></script>
+  <script src="payroll.js?v=20261206h"></script>
+  <script src="sim.js?v=20261206h"></script>
+</body>
+</html>

@@ -1,0 +1,1088 @@
+/* تطوع غراس — لوحة الإدارة */
+(function () {
+  "use strict";
+  const K = GherasKit, $ = K.$, $$ = K.$$, T = TG, esc = T.esc, toAr = T.toAr, S_ = T.STATUS;
+  const SK = "tg-admin";
+  const SK_SESS = "tg-sess";
+  let CODE = "", SESS = "", ROLE = "admin", ME = { name: "", roles: [], kind: "" }, ENV = "";
+  const isAdmin = () => ME.roles.includes("admin");
+  let D = { programs: [], supervisors: [], settings: {}, regs: [] };
+  let tab = "regs";
+  const F = { status: "", q: "", program: "", nat: "" };
+  const ic = {
+    tick: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
+    doc: '<svg viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7Z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 17v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1"/></svg>',
+    ext: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>'
+  };
+  const tree = '<svg class="ss ss-large" viewBox="0 0 80 60"><path class="ground" d="M14 54h52"/><path class="trunk" d="M40 54V30M40 41l-7-6M40 37l6-5"/><g class="sway" style="transform-origin:40px 40px"><circle class="c-lime" cx="27" cy="26" r="11"/><circle class="c-teal" cx="53" cy="25" r="11"/><circle class="c-green" cx="40" cy="17" r="14"/></g></svg>';
+  const sapling = '<svg class="ss ss-small" viewBox="0 0 80 60"><path class="ground" d="M22 52h36"/><g class="sway" style="transform-origin:40px 52px"><path class="trunk" d="M40 52V33"/><path class="leaf leaf-l" d="M40 38c-3-8-10-11-17-10 1 7 7 12 17 10Z"/><path class="leaf leaf-r" d="M40 33c2-9 9-13 17-12-1 8-7 13-17 12Z"/></g></svg>';
+  const ADMIN_TABS = [["regs", "العقود"], ["projects", "المشاريع"], ["volunteers", "المتطوعون"], ["programs", "البرامج"], ["platform", "منصة التطوع"], ["staff", "الحسابات"], ["supervisors", "المشرفون"], ["settings", "الإعدادات"]];
+  // تبويبات كل صلاحية (الأجزاء التالية تضيف تبويباتها عبر ADM.addTab)
+  const EXTRA_TABS = [];
+  function tabsFor(roles) {
+    if (roles.includes("admin")) return ADMIN_TABS.concat(EXTRA_TABS.filter((t) => t[2].includes("admin")).map((t) => [t[0], t[1]]));
+    const t = [];
+    if (["pm", "deputy", "programs", "exec", "finance"].some((r) => roles.includes(r))) t.push(["projects", roles.includes("pm") || roles.includes("deputy") ? "مشاريعي" : "المشاريع"]);
+    if (roles.includes("platform")) t.push(["platform", "منصة التطوع"]);
+    EXTRA_TABS.forEach((x) => { if (x[2].some((r) => roles.includes(r))) t.push([x[0], x[1]]); });
+    return t;
+  }
+  let TABS = ADMIN_TABS;
+  const QTYPES = [["text", "نص قصير"], ["long", "نص طويل"], ["number", "رقم"], ["choice", "اختيار واحد"], ["multi", "اختيار متعدد"], ["yesno", "نعم أو لا"], ["date", "تاريخ"], ["file", "رفع ملف"]];
+  const call = (a, d) => T.call(a, Object.assign(CODE ? { admin: CODE } : SESS ? { sess: SESS } : {}, d || {}));
+  const hero = (eb, h, lead, num) => `<div class="step-hero"><div><p class="eyebrow">${eb}</p><h1>${h}</h1><p class="lead">${lead}</p><nav class="tabs admin-tabs-m" role="tablist" aria-label="أقسام اللوحة">${tabsHtml()}</nav></div>${num != null ? `<div class="axis-num" aria-hidden="true">${toAr(num)}</div>` : ""}</div><div class="band" aria-hidden="true"></div>`;
+  const tabsHtml = () => TABS.map(([k, t]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}">${t}</button>`).join("");
+  const fmtDT = (v) => { if (!v) return ""; const d = new Date(String(v).replace(" ", "T")); return isNaN(d) ? esc(v) : `${T.fmtDate(d)} — ${toAr(String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"))}`; };
+
+  // ——— الدخول ———
+  K.theme.init();
+  if (!T.LIVE) $("#gateSub").innerHTML = 'العقود والبرامج والمشرفون والإعدادات<br><span class="mode-pill">وضع التجربة — الرمز 1234</span>';
+  // رمز الإدارة (المرحلة الأولى) أو الجوال/الهوية لأصحاب الحسابات (رمز تحقق على الواتساب أو البريد)
+  const looksLikeLogin = (v) => /^\d{9,10}$/.test(T.toEn(v).replace(/[\s-]/g, ""));
+  function setMe(r) { ME = Object.assign({ name: "", roles: [], kind: "" }, r.me || {}); ROLE = isAdmin() ? "admin" : "uploader"; }
+  K.portalGate({
+    emptyMsg: "أدخل رمز الدخول أو جوالك",
+    verify: async (val) => {
+      if (looksLikeLogin(val)) return otpFlow(T.toEn(val).replace(/\D/g, ""));
+      try { const r = await T.call("adminLogin", { admin: val, siteUrl: location.href }); CODE = val; SESS = ""; setMe(r); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
+    },
+    onEnter: async () => { try { if (CODE) sessionStorage.setItem(SK, CODE); } catch (e) {} await enter(); }
+  });
+  async function otpFlow(login) {
+    let st;
+    try { st = await T.call("otpStart", { login }); } catch (e) { return { ok: false, error: e.message }; }
+    return new Promise((resolve) => {
+      const where = st.to ? `أرسلنا رمز التحقق ${st.channel === "whatsapp" ? "على الواتساب" : "إلى بريدك"} <bdi dir="ltr">${esc(st.to)}</bdi>.` : "إذا كان الرقم مسجلا في حسابات المنصة، يصلك رمز التحقق على الواتساب أو البريد.";
+      modal("رمز التحقق", `<p class="lead" style="margin:0 0 14px">${where}</p>
+        ${st.testCode ? `<p class="hint" style="margin:0 0 12px"><span class="mode-pill">بيئة الاختبار — الرمز ${esc(st.testCode)}</span></p>` : ""}
+        <div class="field"><label for="otpCode">الرمز</label><input class="input" id="otpCode" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></div><p class="form-msg" id="otpMsg" role="alert"></p>`,
+        `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="otpGo">دخول</button>`);
+      onModalClose = () => resolve({ ok: false, error: "لم يكتمل الدخول" });
+      const go = async () => {
+        const code = T.toEn($("#otpCode").value).replace(/\D/g, "");
+        if (code.length !== 6) { $("#otpMsg").textContent = "الرمز ٦ أرقام"; return; }
+        $("#otpGo").disabled = true;
+        try {
+          const r = await T.call("otpVerify", { login, code });
+          SESS = r.sess; CODE = ""; try { localStorage.setItem(SK_SESS, SESS); } catch (e) {}
+          const me = await T.call("adminLogin", { sess: SESS, siteUrl: location.href }); setMe(me);
+          onModalClose = null; closeModal(); resolve({ ok: true });
+        } catch (e) { $("#otpMsg").textContent = e.message; $("#otpGo").disabled = false; }
+      };
+      $("#otpGo").onclick = go;
+      $("#otpCode").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      setTimeout(() => $("#otpCode").focus(), 60);
+    });
+  }
+  let afterEnter = null; // { purpose, ref } من رابط الدخول بضغطة
+  async function enter() {
+    $("#screenGate").hidden = true; $("#screenApp").hidden = false; $("#topbar").hidden = false;
+    document.body.classList.remove("stage-mode"); K.stage.stop();
+    $("#view").innerHTML = '<div class="wrap step"><p class="empty" style="padding-top:80px">جار التحميل…</p></div>';
+    TABS = tabsFor(ME.roles);
+    $("#meName").textContent = ME.name || ""; $("#outBtn").hidden = false;
+    if (!TABS.length) { $("#view").innerHTML = '<div class="wrap step"><p class="empty" style="padding-top:80px">لا توجد صلاحيات على حسابك بعد. تواصل مع الإدارة.</p></div>'; return; }
+    if (isAdmin()) await reload();
+    const a = afterEnter; afterEnter = null;
+    if (a && a.purpose && ADM.open[a.purpose]) { tab = TABS.some((t) => t[0] === "projects") ? "projects" : TABS[0][0]; $("#tabs").innerHTML = tabsHtml(); ADM.open[a.purpose](a.ref); return; }
+    go(TABS[0][0]);
+  }
+  async function reload() {
+    if (!isAdmin()) return;
+    try { const r = await call("adminLoad"); D = r; ENV = (r.settings && r.settings.env) || ENV; }
+    catch (e) { K.toast(e.message, 4000); if (e.code === "auth" || /رمز|الجلسة/.test(e.message)) logout(); }
+  }
+  function logout() {
+    try { sessionStorage.removeItem(SK); localStorage.removeItem(SK_SESS); } catch (e) {}
+    const done = () => { location.hash = ""; location.reload(); };
+    if (SESS) T.call("logout", { sess: SESS }).then(done, done); else done();
+  }
+  const VIEWS = {};
+  function go(t) {
+    if (!VIEWS[t]) t = TABS[0][0];
+    tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
+    VIEWS[t]();
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
+
+  // ===================== العقود =====================
+  const STAT_LIST = [["", "الكل", "var(--accent)"], [S_.PENDING, "بانتظار الاعتماد", "var(--st-pending)"], [S_.EMPLOYER, "بانتظار صاحب العمل", "var(--st-employer)"], [S_.CHANGES, "مطلوب تعديل", "var(--st-changes)"], [S_.APPROVED, "معتمد", "var(--st-approved)"], [S_.REJECTED, "مرفوض", "var(--danger)"]];
+  function viewRegs() {
+    const n = (s) => D.regs.filter((r) => !s || r.status === s).length;
+    const progOpts = [...new Set(D.regs.map((r) => r.programName))];
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "العقود", "كل تسجيل وميثاقه، واعتماده بالختم والتوقيع", n(S_.PENDING))}
+      <div class="stat-row" role="group" aria-label="تصفية حسب الحالة">${STAT_LIST.map(([s, t, c]) => `<button class="stat" type="button" data-st="${esc(s)}" aria-pressed="${F.status === s}" style="--c:${c}"><b>${toAr(n(s))}</b><span>${t}</span></button>`).join("")}</div>
+      <div class="filters">
+        <input class="input" id="fq" type="search" placeholder="ابحث بالاسم أو رقم الهوية أو الجوال أو رقم التسجيل" value="${esc(F.q)}" aria-label="بحث">
+        <select class="select" id="fp" aria-label="البرنامج"><option value="">كل البرامج</option>${progOpts.map((p) => `<option ${F.program === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+        <select class="select" id="fn" aria-label="الجنسية"><option value="">كل الجنسيات</option><option value="s" ${F.nat === "s" ? "selected" : ""}>سعودي</option><option value="n" ${F.nat === "n" ? "selected" : ""}>غير سعودي</option></select>
+      </div>
+      <div class="reg-list" id="regList"></div></div>`;
+    drawRegs();
+    $("#fq").addEventListener("input", (e) => { F.q = e.target.value; drawRegs(); });
+    $("#fp").addEventListener("change", (e) => { F.program = e.target.value; drawRegs(); });
+    $("#fn").addEventListener("change", (e) => { F.nat = e.target.value; drawRegs(); });
+    $(".stat-row").addEventListener("click", (e) => { const b = e.target.closest("[data-st]"); if (!b) return; F.status = b.dataset.st; $$(".stat").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawRegs(); });
+    $("#regList").addEventListener("click", (e) => { const b = e.target.closest("[data-reg]"); if (b) openReg(b.dataset.reg, null); });
+  }
+  function drawRegs() {
+    const q = T.toEn(F.q.trim()).toLowerCase();
+    const list = D.regs.filter((r) => (!F.status || r.status === F.status) && (!F.program || r.programName === F.program) && (!F.nat || (F.nat === "s") === !!r.saudi) &&
+      (!q || [r.name, r.nationalId, r.phone, r.regId].some((v) => String(v || "").toLowerCase().includes(q))));
+    $("#regList").innerHTML = list.length ? list.map((r) => `<button class="reg-row" type="button" data-reg="${esc(r.regId)}">
+        <span><span class="nm">${esc(r.name)}</span><small><bdi dir="ltr">${esc(r.regId)}</bdi> — ${esc(r.nationality)}</small></span>
+        <span class="pg">${esc(r.programName)}</span>
+        <span class="dt"><small>${T.fmtDate(r.created)}</small></span>
+        <span class="st" data-s="${esc(r.status)}">${esc(r.status)}</span></button>`).join("") : `<p class="empty">${D.regs.length ? "لا نتائج مطابقة" : "لا توجد تسجيلات بعد"}</p>`;
+  }
+
+  function copyText(t, msg) { (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => K.toast(msg || "نُسخ")).catch(() => K.toast(t)); }
+  // ——— النافذة ———
+  function modal(title, body, actions, opts) {
+    opts = opts || {};
+    $("#modalTitle").textContent = title;
+    $("#modalHeadExtra").innerHTML = opts.extra || "";
+    $("#modalBody").innerHTML = body;
+    const a = $("#modalActions"); a.hidden = !actions; a.innerHTML = actions || "";
+    $("#modalBox").classList.toggle("wide", !!opts.wide);
+    $("#modal").hidden = false; document.body.style.overflow = "hidden";
+    $("#modalBox").scrollTop = 0;
+  }
+  let onModalClose = null;
+  function closeModal() { $("#modal").hidden = true; document.body.style.overflow = ""; $$("#modalBody iframe").forEach((f) => URL.revokeObjectURL(f.src)); const f = onModalClose; onModalClose = null; if (f) f(); }
+  $("#modal").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) closeModal(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) closeModal(); });
+
+  let cur = null, regFrom = null, regCtx = null; // regFrom: صفحة المشروع التي فُتح منها، regCtx: مشروع التسجيل (لأدواره)
+  // بعد أي إجراء: من صفحة المشروع نرجع لها، ومن قائمة التسجيلات نحدّثها
+  async function afterRegChange() {
+    const g = regFrom;
+    if (g && ADM.open.project) { closeModal(); ADM.open.project(g.project.id); return; }
+    await reload(); closeModal(); viewRegs();
+  }
+  async function openReg(regId, g) {
+    if (g !== undefined) { regFrom = g || null; regCtx = regFrom; }
+    modal("…", '<p class="empty">جار التحميل…</p>');
+    let d; try { d = await call("regDetail", { regId }); } catch (e) { closeModal(); K.toast(e.message); return; }
+    cur = d;
+    if (d.reg.roleId && (!regCtx || regCtx.project.id !== d.reg.programId)) { try { regCtx = await call("projectGet", { id: d.reg.programId }); } catch (e) { regCtx = null; } }
+    const r = d.reg, p = d.program || {}, per = r.person || {};
+    const kv = (rows) => `<dl class="kv">${rows.filter((x) => x[1] !== "" && x[1] != null).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+    const pf = T.PERSON_FIELDS.map((f) => [f.label, f.k === "nationality" ? esc(T.nationalityText(per)) : f.k === "birthDate" ? T.fmtDate(per.birthDate) : (f.k === "phone" || f.k === "nationalId" || f.k === "email" ? `<bdi dir="ltr">${esc(per[f.k] || "")}</bdi>` : esc(per[f.k] || ""))]);
+    const ans = (p.questions || []).map((q) => { const v = (r.answers || {})[q.id]; return [esc(q.label), q.type === "file" ? (v ? `<button class="link-btn" type="button" data-file="${esc(q.id)}">${esc(v)}</button>` : "") : esc(Array.isArray(v) ? v.join("، ") : v || "—")]; });
+    const docs = [];
+    docs.push(`<button class="btn btn-line btn-sm btn-icon" type="button" data-file="draft">${ic.doc}الميثاق بتوقيع المتطوع</button>`);
+    if (r.hasEmployerFile) docs.push(`<button class="btn btn-line btn-sm btn-icon" type="button" data-file="employer">${ic.doc}وثيقة صاحب العمل</button>`);
+    if (r.hasFinal) docs.push(`<button class="btn btn-ok btn-sm btn-icon" type="button" data-file="final">${ic.doc}إظهار الوثيقة المعتمدة</button>`);
+    const notes = [];
+    if (r.status === S_.CHANGES && r.note) notes.push(`<div class="note-box"><strong>ملاحظة التعديل المرسلة</strong>${esc(r.note)}</div>`);
+    if (r.status === S_.REJECTED && r.reason) notes.push(`<div class="note-box bad"><strong>سبب الرفض</strong>${esc(r.reason)}</div>`);
+    if (r.status === S_.APPROVED) notes.push(`<div class="note-box" style="border-color:var(--green)"><strong>اعتمده</strong>${esc(r.approvedBy)} — ${fmtDT(r.approvedAt)}</div>`);
+    if (r.employerRequired && !r.hasEmployer) notes.push(`<div class="note-box"><strong>صاحب العمل</strong>لم يوقّع صاحب العمل بعد${r.employerPhone ? ` — جواله <bdi dir="ltr">${esc(r.employerPhone)}</bdi>` : ""}${r.employerLink ? `<div class="row-actions" style="margin-top:10px"><button class="btn btn-line btn-sm" type="button" id="copyEmpLink">نسخ رابط التوقيع</button><a class="btn btn-ok btn-sm" target="_blank" rel="noopener" href="https://wa.me/966${esc(String(r.employerPhone || "").replace(/^0/, ""))}?text=${encodeURIComponent("السلام عليكم، رابط التوقيع على ميثاق تطوع " + (per.name || r.name) + " لدى جمعية غراس لتنمية الطفل: " + r.employerLink)}">أرسله من واتسابك</a></div>` : ""}</div>`);
+    if (r.guardianRequired && !r.guardianSignedAt) notes.push(`<div class="note-box"><strong>ولي الأمر</strong>عمر المتطوع ${toAr(r.age || 0)} سنة، ولم يوقّع ولي أمره ${esc(r.guardianName || "")} بعد${r.guardianPhone ? ` — جواله <bdi dir="ltr">${esc(r.guardianPhone)}</bdi>` : ""}${r.guardianLink ? `<div class="row-actions" style="margin-top:10px"><button class="btn btn-line btn-sm" type="button" id="copyGuLink">نسخ رابط التوقيع</button></div>` : ""}</div>`);
+    if (r.guardianRequired && r.guardianSignedAt) notes.push(`<div class="note-box" style="border-color:var(--green)"><strong>ولي الأمر</strong>وقّع ${esc(r.guardianName || "")} إلكترونيا — ${fmtDT(r.guardianSignedAt)}</div>`);
+    if (r.employerRequired && r.hasEmployer && r.employerSignedAt) notes.push(`<div class="note-box" style="border-color:var(--green)"><strong>صاحب العمل</strong>وقّع إلكترونيا — ${fmtDT(r.employerSignedAt)}</div>`);
+    const roleSec = r.roleId ? regRoleSection(r, d) : "";
+    const body = notes.join("") + roleSec +
+      `<h3 class="sec-title">الوثائق</h3><div class="row-actions">${docs.join("")}</div>` +
+      `<h3 class="sec-title">البرنامج</h3>${kv([["البرنامج", esc(r.programName)], ["رقم التسجيل", `<bdi dir="ltr">${esc(r.regId)}</bdi>`], ["تاريخ التسجيل", fmtDT(r.created)], ["توقيع صاحب العمل", r.employerRequired ? "مطلوب" : "غير مطلوب"]])}` +
+      `<h3 class="sec-title">بيانات المتطوع</h3>${kv(pf)}` +
+      (ans.length ? `<h3 class="sec-title">${p.kind === "general" ? "الاهتمامات والوقت" : "إجابات أسئلة البرنامج"}</h3>${kv(ans)}` : "");
+    let acts = "";
+    if (r.status === S_.PENDING) acts = `<button class="btn btn-ok" type="button" id="aApprove">اعتماد</button><button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
+    else if (r.status === S_.EMPLOYER) acts = `<button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
+    else if (r.status === S_.CHANGES) acts = `<span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
+    else if (r.status === S_.PM || r.status === S_.ASSIGNED) acts = `<button class="btn btn-ok" type="button" id="aAssign">${r.status === S_.PM ? "موافقة وتسكين" : "تحديث التسكين"}</button>${r.status === S_.ASSIGNED ? '<button class="btn btn-primary" type="button" id="aSend">أرسل للتعميد</button>' : ""}<button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
+    else if (r.status === S_.GUARDIAN) acts = `<button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
+    if (!isAdmin()) acts = acts.replace(/<button class="btn btn-ok" type="button" id="aApprove">اعتماد<\/button>/, "");
+    modal(per.name || r.name, body, acts, { extra: `<span class="st" data-s="${esc(r.status)}">${esc(r.status)}</span>` });
+    $("#modalBody").addEventListener("click", onFileClick);
+    if ($("#copyEmpLink")) $("#copyEmpLink").onclick = () => copyText(r.employerLink, "نُسخ رابط التوقيع");
+    if ($("#copyGuLink")) $("#copyGuLink").onclick = () => copyText(r.guardianLink, "نُسخ رابط توقيع ولي الأمر");
+    if ($("#aAssign")) $("#aAssign").onclick = async (e) => {
+      const roleId = ($("#rgRole") || {}).value || r.roleId, b = e.currentTarget;
+      b.disabled = true;
+      try { const x = await call("pmAssign", { regId: r.regId, roleId }); K.toast(`سُكّن في دور «${x.roleTitle}». أرسله للتعميد متى ما جهزت.`, 4500); openReg(r.regId); }
+      catch (x) { K.toast(x.message, 6000); b.disabled = false; }
+    };
+    if ($("#aSend")) $("#aSend").onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { await call("pmSend", { projectId: r.programId, regIds: [r.regId] }); K.toast("أُرسل التسكين للإدارة للتعميد، ووصل المتطوع تنبيه", 4500); afterRegChange(); }
+      catch (x) { K.toast(x.message, 6000); b.disabled = false; }
+    };
+    if ($("#aApprove")) $("#aApprove").onclick = () => openApprove();
+    if ($("#aChanges")) $("#aChanges").onclick = () => askText("طلب تعديل", "اكتب للمتطوع وش المطلوب تعديله. توصله الملاحظة على بريده مع رابط يرجّعه لتسجيله.", "مثال: رقم جوال صاحب العمل غير صحيح، عدّله وأعد الإرسال", "أرسل طلب التعديل", async (t) => { await call("requestChanges", { regId: r.regId, note: t }); return "أُرسل طلب التعديل"; });
+    if ($("#aReject")) $("#aReject").onclick = () => askText("رفض التسجيل", "اكتب سبب الرفض. يوصل المتطوع إيميل اعتذار فيه السبب.", "سبب الرفض", "تأكيد الرفض", async (t) => { await call("reject", { regId: r.regId, reason: t }); return "رُفض التسجيل وأُبلغ المتطوع"; }, true);
+  }
+  // الدور ومتطلبات الحماية في نافذة التسجيل (المشاريع)
+  function regRoleSection(r, d) {
+    const roles = regCtx ? regCtx.roles : [], role = d.role || {};
+    const canPick = (r.status === S_.PM || r.status === S_.ASSIGNED) && roles.length;
+    const pr = d.protection, PC = { "مستوفى": "ok", "بانتظار التحقق": "wait", "مرفوض": "bad", "منتهي": "bad" };
+    const left = (x) => Math.max(0, (x.count || 0) - (x.taken || 0) + (x.id === r.roleId ? 1 : 0));
+    return `<h3 class="sec-title">الدور</h3>
+      ${canPick ? `<div class="field"><label for="rgRole">دور التسكين</label><select class="select" id="rgRole">${roles.map((x) => `<option value="${esc(x.id)}" ${x.id === r.roleId ? "selected" : ""} ${!left(x) ? "disabled" : ""}>${esc(x.title)} — متبقي ${toAr(left(x))}${x.childContact ? " — مع الأطفال" : ""}</option>`).join("")}</select></div>`
+        : `<dl class="kv"><div><dt>الدور</dt><dd>${esc(r.roleTitle || role.title || "")}</dd></div>${r.pmBy ? `<div><dt>سكّنه</dt><dd>${esc(r.pmBy)} — ${fmtDT(r.pmAt)}</dd></div>` : ""}${r.code ? `<div><dt>كود المتطوع</dt><dd><bdi dir="ltr">${esc(r.code)}</bdi></dd></div>` : ""}</dl>`}
+      ${pr ? `<div class="note-box ${pr.ok ? "" : "bad"}" style="${pr.ok ? "border-color:var(--green)" : ""}"><strong>متطلبات حماية الطفل${role.childContact ? " (مطلوبة لهذا الدور)" : ""}</strong>
+        <ul class="prot-mini">${pr.items.map((x) => `<li><span>${esc(x.title)}</span><span class="st-chip ${PC[x.status] || ""}">${esc(x.status)}</span></li>`).join("")}</ul>
+        ${!pr.ok && role.childContact ? '<p class="hint" style="margin:8px 0 0">لا يُسكّن في دور فيه تعامل مباشر مع الأطفال قبل استيفائها. يستوفيها المتطوع من صفحة متابعته، وتتحقق الإدارة من المرفقات في تبويب «الحماية».</p>' : ""}</div>` : ""}`;
+  }
+  function onFileClick(e) {
+    const b = e.target.closest("[data-file]"); if (!b || !cur) return;
+    showDoc(cur.reg.regId, b.dataset.file, b.textContent.trim());
+  }
+  async function showDoc(regId, kind, label) {
+    const back = cur;
+    modal(label, '<p class="empty">جار تجهيز الوثيقة…</p>', null, { wide: true });
+    let f; try { f = await call("adminFile", { regId, kind }); } catch (e) { K.toast(e.message); openReg(regId); return; }
+    const blob = T.b64ToBlob(f.b64, f.mime), url = URL.createObjectURL(blob);
+    const view = /pdf/.test(f.mime) ? `<iframe class="pdf-frame" src="${url}" title="${esc(label)}"></iframe>` : `<img src="${url}" alt="${esc(label)}" style="max-width:100%;margin:0 auto;border-radius:12px">`;
+    modal(label, view, `<button class="btn btn-ghost" type="button" id="docBack">رجوع</button><span class="grow"></span><a class="btn btn-line btn-icon" href="${url}" target="_blank" rel="noopener">${ic.ext}فتح في نافذة</a><a class="btn btn-primary btn-icon" href="${url}" download="${esc(f.name)}">${ic.down}تنزيل</a>`, { wide: true });
+    $("#docBack").onclick = () => { if (back) openReg(back.reg.regId); else closeModal(); };
+  }
+  function askText(title, lead, ph, btn, fn, danger) {
+    const regId = cur.reg.regId;
+    modal(title, `<p style="margin:0 0 14px;color:var(--ink-2)">${lead}</p><textarea class="textarea" id="askT" placeholder="${esc(ph)}" style="min-height:130px"></textarea>`,
+      `<button class="btn btn-ghost" type="button" id="askBack">رجوع</button><span class="grow"></span><button class="btn ${danger ? "btn-danger" : "btn-primary"}" type="button" id="askGo">${btn}</button>`);
+    $("#askT").focus();
+    $("#askBack").onclick = () => openReg(regId);
+    $("#askGo").onclick = async (e) => {
+      const t = $("#askT").value.trim(); if (!t) { $("#askT").classList.add("bad"); return; }
+      e.target.disabled = true; e.target.textContent = "جار الإرسال…";
+      try { const m = await fn(t); await afterRegChange(); K.toast(m); }
+      catch (x) { K.toast(x.message); e.target.disabled = false; e.target.textContent = btn; }
+    };
+  }
+
+  // ——— الاعتماد بأربع خطوات ———
+  function openApprove() {
+    const r = cur.reg, sig = cur.reg.signature;
+    const sups = D.supervisors.filter((s) => s.hasSignature);
+    const A = { step: 1, sup: null };
+    const body = `<div class="approve">
+      <ol class="approve-steps" id="apSteps">
+        <li class="ap-step active" data-n="1"><span class="ap-num">١</span><div><h4>الموافقة</h4><div class="ap-body"><p class="ap-done-note">راجعت التسجيل والوثائق، وأوافق على اعتماد ميثاق <strong style="font-weight:500">${esc(r.name)}</strong>.</p><button class="btn btn-primary" type="button" id="ap1">أوافق</button></div></div></li>
+        <li class="ap-step" data-n="2"><span class="ap-num">٢</span><div><h4>رمز الاعتماد</h4><div class="ap-body">
+          ${sups.length ? `<div class="field"><label for="apSup">المشرف</label><select class="select" id="apSup">${sups.map((s) => `<option value="${esc(s.id)}">${esc(s.name)} — ${esc(s.title)}</option>`).join("")}</select></div>
+          <div class="field"><label for="apCode">رمزك الخاص</label><input class="input" id="apCode" type="password" autocomplete="off" dir="ltr"></div>
+          <button class="btn btn-primary" type="button" id="ap2">أضع الرمز</button>` : `<p class="ap-done-note" style="color:var(--danger)">لا يوجد مشرف رفع توقيعه. أضفه من صفحة «المشرفون».</p>`}
+          <p class="ap-done-note" id="ap2note"></p></div></div></li>
+        <li class="ap-step" data-n="3"><span class="ap-num">٣</span><div><h4>ختم الجمعية</h4><div class="ap-body"><button class="btn btn-primary" type="button" id="ap3">أضع الختم</button></div></div></li>
+        <li class="ap-step" data-n="4"><span class="ap-num">٤</span><div><h4>توقيع المشرف</h4><div class="ap-body"><button class="btn btn-primary" type="button" id="ap4">أضع التوقيع</button></div></div></li>
+      </ol>
+      <div class="ap-paper" id="apPaper" aria-hidden="true">
+        <span class="ap-check">${ic.tick}</span>
+        <img class="ap-logo" src="assets/logo.png" alt="">
+        <div class="pl h"></div><div class="pl"></div><div class="pl" style="width:92%"></div><div class="pl"></div><div class="pl" style="width:76%"></div><div class="pl" style="width:88%"></div><div class="pl" style="width:60%"></div>
+        <div class="ap-sigs">
+          <div class="ap-box"><span>المتطوع</span>${sig ? `<img class="vol-sig" src="${esc(sig)}" alt="">` : ""}</div>
+          <div class="ap-box"><span>الجمعية</span><img class="ap-stamp" id="apStamp" alt=""><img class="ap-sign" id="apSign" alt=""></div>
+        </div>
+      </div></div>`;
+    modal("اعتماد الميثاق", body, `<button class="btn btn-ghost" type="button" id="apBack">رجوع</button><span class="grow"></span><span class="ap-done-note" id="apHint">الخطوة ١ من ٤</span>`, { wide: true });
+    const setStep = (n) => {
+      A.step = n;
+      $$(".ap-step").forEach((li) => { const k = +li.dataset.n; li.classList.toggle("done", k < n); li.classList.toggle("active", k === n); if (k < n) $(".ap-num", li).innerHTML = ic.tick; });
+      $("#apHint").textContent = n <= 4 ? `الخطوة ${toAr(n)} من ٤` : "";
+      const a = $(`.ap-step[data-n="${n}"] .btn`); if (a) a.focus();
+    };
+    $("#apBack").onclick = () => openReg(r.regId);
+    $("#ap1").onclick = () => { $("#apPaper").classList.add("agreed"); setStep(2); if ($("#apCode")) setTimeout(() => $("#apCode").focus(), 50); };
+    if ($("#ap2")) {
+      const verify = async () => {
+        const b = $("#ap2"), code = $("#apCode").value.trim(), id = $("#apSup").value;
+        if (!code) { $("#apCode").classList.add("bad"); return; }
+        b.disabled = true; b.textContent = "جار التحقق…";
+        try {
+          const s = await call("checkSupervisor", { supervisorId: id, code });
+          A.sup = { id, code, name: s.name, title: s.title };
+          $("#apStamp").src = s.stamp; $("#apSign").src = s.signature;
+          $("#ap2note").textContent = `${s.name} — ${s.title}`;
+          setStep(3);
+        } catch (e) { $("#apCode").classList.add("bad"); $("#ap2note").textContent = e.message; $("#ap2note").style.color = "var(--danger)"; }
+        finally { b.disabled = false; b.textContent = "أضع الرمز"; }
+      };
+      $("#ap2").onclick = verify;
+      $("#apCode").addEventListener("keydown", (e) => { if (e.key === "Enter") verify(); });
+      $("#apCode").addEventListener("input", (e) => { e.target.classList.remove("bad"); $("#ap2note").textContent = ""; $("#ap2note").style.color = ""; });
+    }
+    $("#ap3").onclick = async () => { $("#apStamp").classList.add("on"); $("#apPaper").classList.add("thump"); await K.W(750); setStep(4); };
+    $("#ap4").onclick = async () => { $("#apSign").classList.add("on"); await K.W(1200); setStep(5); finalize(r, A.sup); };
+  }
+  async function finalize(r, sup) {
+    $("#apSteps").outerHTML = `<div class="ap-result" id="apRes"><h3>جار إصدار الوثيقة…</h3><p id="apMsg">نضع الختم والتوقيع على الميثاق</p><div class="mini-bar"><span id="apBar"></span></div></div>`;
+    $("#apBack").hidden = true;
+    const bar = (p, m) => { $("#apBar").style.width = p + "%"; if (m) $("#apMsg").textContent = m; };
+    bar(20);
+    try {
+      let res = await call("approve", { regId: r.regId, supervisorId: sup.id, code: sup.code });
+      if (res.needMerge) {
+        bar(60, "ندمج الميثاق مع وثيقة صاحب العمل");
+        const merged = await T.mergePdf(res.charter, res.employer);
+        bar(80, "نحفظ الوثيقة ونرسلها للمتطوع");
+        res = await call("approve", { regId: r.regId, supervisorId: sup.id, code: sup.code, merged });
+      }
+      bar(100);
+      $("#apRes").innerHTML = `<svg class="done-mark" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke-width="5"/><path d="M38 62 L54 78 L84 46" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>اعتُمد الميثاق</h3><p>انحفظت الوثيقة في الدرايف، ووصلت بريد المتطوع.</p>`;
+      $("#modalActions").innerHTML = `<span class="grow"></span><button class="btn btn-line" type="button" id="apShow">إظهار الوثيقة</button><button class="btn btn-primary" type="button" id="apDone">تم</button>`;
+      await reload();
+      $("#apDone").onclick = () => { closeModal(); viewRegs(); };
+      $("#apShow").onclick = async () => { cur = await call("regDetail", { regId: r.regId }); viewRegs(); showDoc(r.regId, "final", "الوثيقة المعتمدة"); };
+    } catch (e) {
+      $("#apRes").innerHTML = `<h3>ما اكتمل الاعتماد</h3><p style="color:var(--danger)">${esc(e.message)}</p>`;
+      $("#modalActions").innerHTML = `<span class="grow"></span><button class="btn btn-primary" type="button" id="apRetry">رجوع للتسجيل</button>`;
+      $("#apRetry").onclick = () => openReg(r.regId);
+    }
+  }
+
+  // ===================== البرامج =====================
+  function viewPrograms() {
+    const list = D.programs.slice().sort((a, b) => (a.kind === "general" ? -1 : b.kind === "general" ? 1 : (a.order || 0) - (b.order || 0)));
+    const card = (p) => `<button class="pa-card" type="button" data-prog="${esc(p.id)}" style="${p.state === "مؤرشف" ? "opacity:.55" : ""}"><span class="prog-img" aria-hidden="true">${p.image ? `<img src="${esc(p.image)}" alt="">` : p.kind === "general" ? sapling : tree}</span><span><h4>${esc(p.name)}</h4><span class="chips"><span class="chip" style="${p.state === "مفتوح" ? "background:rgba(108,189,83,.16)" : ""}">${esc(p.state)}</span><span class="chip">${toAr(p.used || 0)} مسجل${p.seats ? " من " + toAr(p.seats) : ""}</span>${p.employerSig ? '<span class="chip">صاحب العمل</span>' : ""}${p.templateName ? "" : '<span class="chip warn">بلا قالب خاص</span>'}${overChip(p)}</span></span></button>`;
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "البرامج", "أضف البرامج بتفاصيلها وأسئلتها وقالب ميثاقها", D.programs.filter((p) => p.state === "مفتوح").length)}
+      <div class="prog-admin">${list.map(card).join("")}<button class="pa-card pa-add" type="button" data-prog="">${ic.plus.replace("<svg", '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"')}إضافة برنامج</button></div></div>`;
+    $("#view").onclick = (e) => { const b = e.target.closest("[data-prog]"); if (b) editProgram(b.dataset.prog); };
+  }
+
+  const nPeriods = (n) => (n === 2 ? "فترتين" : toAr(n) + " فترات");
+  // شارة حمراء إذا تجاوز البرنامج الحد اليومي للمنصة
+  function overChip(p) {
+    const sp = T.splitPeriods(p);
+    let h = sp.over ? `<span class="chip over">تجاوز الحد اليومي — قُسّم إلى ${nPeriods(sp.n)}</span>` : "";
+    if (sp.monthOver) h += `<span class="chip over">تجاوز ${toAr(T.LIMITS.govMonth)} ساعة شهريا</span>`;
+    return h;
+  }
+  const PL_DEF = { mainField: "", subField: "", hourValue: "", coordinator: "", coordinatorPhone: "", orgBenefits: "", level: "عام", participation: "جماعي", urgent: false, publishNow: true, publishDate: "", remote: false,
+    volunteerType: "الكل", ageFrom: "", ageTo: "", disability: "مناسبة للجميع", disabilityTypes: "", tasks: "", languages: "العربية", interview: "لا", extraReqs: "", volBenefits: "", support: "", supervisor: "", waitlist: "", videoUrl: "", govPartner: false };
+  let P = null, tplFile = null;
+  function editProgram(id) {
+    $("#view").onclick = null;
+    const src = D.programs.find((p) => p.id === id);
+    P = JSON.parse(JSON.stringify(src || { kind: "program", state: "مغلق", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", days: [], timeFrom: "", timeTo: "", hours: "", seats: "", gender: "الكل", employerSig: false, extras: [], questions: [] }));
+    P.platform = Object.assign({}, PL_DEF, P.platform || {});
+    tplFile = null;
+    drawEditor();
+    $("#dock").hidden = false; $("#dockCount").textContent = P.id ? "تعديل البرنامج" : "برنامج جديد";
+    $("#dockBack").onclick = () => { $("#dock").hidden = true; viewPrograms(); };
+    $("#dockSave").onclick = saveProgram;
+  }
+  // ——— المشروع (المرحلة الثانية): نفس المحرر مع ساعات الأيام والأدوار والنطاق الجغرافي ———
+  let PJ = null; // { g: رد projectGet أو null, back, saved }
+  const ROLE_DEF = () => ({ title: "", count: "", hours: "", tasks: "", transport: "", meal: "", costBasis: "day", childContact: false, hourRate: "" });
+  const COST_BASIS = [["day", "عن كل يوم حضور"], ["hour", "عن كل ساعة"], ["month", "شهريا"], ["program", "للبرنامج كاملا"]];
+  function editProject(g, opts) {
+    $("#view").onclick = null;
+    PJ = Object.assign({ g }, opts || {});
+    const src = g ? g.project : null;
+    P = JSON.parse(JSON.stringify(src || { kind: "project", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", gender: "الكل", employerSig: false, extras: [], questions: [], schedule: [], geo: null, midCheck: false, gherasProgram: "", size: "" }));
+    P.kind = "project";
+    P.platform = Object.assign({}, PL_DEF, P.platform || {});
+    P.roles = g && g.roles.length ? JSON.parse(JSON.stringify(g.roles)) : [ROLE_DEF()];
+    P.geo = P.geo || { lat: "", lng: "", radius: 150, label: "" };
+    tplFile = null;
+    drawEditor();
+    $("#dock").hidden = false; $("#dockCount").textContent = P.id ? "تعديل المشروع" : "مشروع جديد";
+    $("#dockBack").onclick = () => { $("#dock").hidden = true; (PJ.back || (() => go("projects")))(); };
+    $("#dockSave").onclick = saveProject;
+  }
+  function schedRows() {
+    const by = {}; (P.schedule || []).forEach((x) => (by[x.day] = x));
+    return T.DAYS.map((d, i) => { const x = by[i]; return `<div class="sched-row${x ? " on" : ""}" data-day="${i}">
+      <label class="toggle"><span class="t">${d}</span><input type="checkbox" data-sd="on" ${x ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+      <input class="input" type="time" data-sd="from" value="${esc(x ? x.from : "16:00")}" aria-label="بداية ${d}" ${x ? "" : "disabled"}>
+      <input class="input" data-sd="hours" inputmode="decimal" dir="ltr" value="${esc(x ? x.hours : "")}" placeholder="ساعات" aria-label="ساعات ${d}" ${x ? "" : "disabled"}>
+    </div>`; }).join("");
+  }
+  // عدد أيام الدوام وساعاتها بين التاريخين (نفس حساب الخادم)
+  function schedTotals() {
+    const by = {}; (P.schedule || []).forEach((x) => (by[x.day] = x));
+    if (!P.startDate || !P.endDate || P.endDate < P.startDate) return null;
+    let n = 0, h = 0, max = 0;
+    for (let d = new Date(P.startDate + "T12:00:00Z"), i = 0; d <= new Date(P.endDate + "T12:00:00Z") && i < 800; d.setUTCDate(d.getUTCDate() + 1), i++) {
+      const x = by[d.getUTCDay()]; if (x) { n++; h += Number(x.hours) || 0; max = Math.max(max, Number(x.hours) || 0); }
+    }
+    return { n, h: Math.round(h * 100) / 100, max };
+  }
+  function drawSched() {
+    const box = $("#pSchedSum"); if (!box) return;
+    const t = schedTotals();
+    const lim = P.platform.govPartner ? T.LIMITS.govDay : T.LIMITS.day;
+    const over = (P.schedule || []).filter((x) => Number(x.hours) > lim);
+    let h = t ? `<p class="hint" style="color:var(--green)">${toAr(t.n)} يوم دوام، مجموعها ${toAr(t.h)} ساعة للمتطوع.</p>` : '<p class="hint">حدد تاريخ البداية والنهاية والأيام، ونحسب أيام الدوام وساعاتها.</p>';
+    if (over.length) h += `<div class="split-alert"><strong>تجاوز حد المنصة اليومي (${toAr(lim)} ساعات)</strong><span>${over.map((x) => T.DAYS[x.day] + " " + toAr(x.hours) + " ساعات").join("، ")}. تُقسم في واجهة منصة التطوع إلى فترات.</span></div>`;
+    box.innerHTML = h;
+  }
+  function drawRoles() {
+    $("#roleList").innerHTML = P.roles.map((r, i) => `<div class="rep-item role-item">
+      <div class="rep-line"><input class="input" data-rl="title" data-i="${i}" placeholder="اسم الدور (مثل: ميسّر)" value="${esc(r.title)}" aria-label="اسم الدور">
+        <button class="icon-btn" type="button" data-rlrm="${i}" aria-label="حذف الدور">${ic.trash}</button></div>
+      <div class="grid grid-3" style="margin-top:10px">
+        ${fld("rlc" + i, "العدد", `<input class="input" id="rlc${i}" data-rl="count" data-i="${i}" inputmode="numeric" dir="ltr" value="${esc(r.count)}">`)}
+        ${fld("rlh" + i, "الساعات خلال البرنامج", `<input class="input" id="rlh${i}" data-rl="hours" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.hours)}" placeholder="كل ساعات البرنامج">`)}
+        ${fld("rlb" + i, "أساس التكلفة", `<select class="select" id="rlb${i}" data-rl="costBasis" data-i="${i}">${COST_BASIS.map(([v, t]) => `<option value="${v}" ${r.costBasis === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+        ${fld("rlt" + i, "تكلفة النقل (ريال)", `<input class="input" id="rlt${i}" data-rl="transport" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.transport || "")}">`)}
+        ${fld("rlm" + i, "تكلفة الإعاشة (ريال)", `<input class="input" id="rlm${i}" data-rl="meal" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.meal || "")}">`)}
+        ${fld("rlr" + i, "أجر الساعة (ريال)", `<input class="input" id="rlr${i}" data-rl="hourRate" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.hourRate || "")}" placeholder="حسب جدول البرنامج">`, "يُضرب في الساعات المعتمدة في المسير")}
+      </div>
+      <textarea class="textarea" data-rl="tasks" data-i="${i}" placeholder="مهام الدور" style="min-height:70px;margin-top:10px" aria-label="مهام الدور">${esc(r.tasks)}</textarea>
+      <label class="toggle" style="margin-top:10px"><span class="t">تعامل مباشر مع الأطفال<small>لا يُسكّن فيه متطوع حتى يستوفي متطلبات حماية الطفل المعتمدة</small></span><input type="checkbox" data-rl="childContact" data-i="${i}" ${r.childContact ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+      ${r.taken ? `<p class="hint" style="margin-top:6px">مسجل فيه ${toAr(r.taken)}</p>` : ""}
+    </div>`).join("") || '<p class="hint">أضف دورا واحدا على الأقل</p>';
+    $$("[data-rlrm]").forEach((b) => b.onclick = () => { readEditor(); P.roles.splice(+b.dataset.rlrm, 1); drawRoles(); });
+  }
+  function projectCards() {
+    const G = P.geo || {}, progs = (PJ.g && PJ.g.gherasPrograms) || PJ.gherasPrograms || [], sizes = (PJ.g && PJ.g.sizes) || ["كبرى", "صغرى"];
+    return {
+      basics: `<div class="grid grid-2">${fld("pjProg", "برنامج غراس", `<select class="select" id="pjProg"><option value="">اختر</option>${progs.map((x) => `<option ${P.gherasProgram === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`, "يحدد توزيع المكافآت على البرامج في المسير")}
+        <div class="field"><span class="field-label">حجم المبادرة</span>${segH("pjSize", sizes, P.size)}<p class="hint">لسقف المكافآت لاحقا</p></div></div>`,
+      times: `<div class="card"><h2 class="card-title">المكان وساعات الأيام</h2><div class="grid">
+        ${fld("pLoc", "المكان", inp("pLoc", P.location))}
+        <div class="grid grid-2">${fld("pStart", "تاريخ البداية", inp("pStart", P.startDate, 'type="date"'))}${fld("pEnd", "تاريخ النهاية", inp("pEnd", P.endDate, 'type="date"'))}</div>
+        <div class="field"><span class="field-label">أيام الدوام وساعات كل يوم</span><p class="hint" style="margin:0 0 8px">مثل: الأحد إلى الثلاثاء ٤ ساعات، والأربعاء ٨. الساعات تحتسب من الموعد لا من وقت الوصول.</p><div class="sched" id="pSched">${schedRows()}</div></div>
+        <div id="pSchedSum"></div>
+        <div class="field"><span class="field-label">الفئة</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}</div>
+        <label class="toggle"><span class="t">بالشراكة مع جهة حكومية<small>الحد يصير ${toAr(T.LIMITS.govDay)} ساعات يوميا و${toAr(T.LIMITS.govMonth)} ساعة شهريا</small></span><input type="checkbox" id="plGov" ${P.platform.govPartner ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+      </div></div>`,
+      roles: `<div class="card"><h2 class="card-title">الأدوار</h2><p class="hint" style="margin:-10px 0 14px">يرى المتطوع دوره ومهامه وساعاته وتكاليفه قبل أن يلتزم، وتنتقل كلها إلى ميثاقه.</p>
+        <div class="rep" id="roleList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="roleAdd" style="margin-top:12px">${ic.plus}إضافة دور</button></div>`,
+      attend: `<div class="card"><h2 class="card-title">الحضور</h2><div class="grid">
+        <p class="hint" style="margin:0">يحضّر المتطوع بنفسه من رابطه داخل هذا النطاق فقط، من ${toAr(20)} دقيقة قبل الموعد إلى ${toAr(10)} دقائق بعده.</p>
+        <div class="grid grid-3">${fld("geoLat", "خط العرض", inp("geoLat", G.lat, 'inputmode="decimal" dir="ltr" placeholder="24.7136"'))}${fld("geoLng", "خط الطول", inp("geoLng", G.lng, 'inputmode="decimal" dir="ltr" placeholder="46.6753"'))}${fld("geoRad", "نصف القطر (متر)", inp("geoRad", G.radius, 'inputmode="numeric" dir="ltr"'))}</div>
+        ${fld("geoLabel", "وصف الموقع", inp("geoLabel", G.label, 'placeholder="مثل: مدرسة النرجس — البوابة الشمالية"'))}
+        <div class="row-actions"><button class="btn btn-line btn-sm" type="button" id="geoHere">استخدم موقعي الحالي</button><a class="btn btn-ghost btn-sm" id="geoMap" target="_blank" rel="noopener" ${G.lat ? `href="https://www.google.com/maps?q=${esc(G.lat)},${esc(G.lng)}"` : "hidden"}>عرض على الخريطة</a></div>
+        <p class="hint" style="margin:0">أو الصق رابط موقع من خرائط Google في خانة خط العرض.</p>
+        <label class="toggle"><span class="t">تأكيد منتصف الدوام<small>يصل المتطوع تنبيه في منتصف الدوام ليؤكد وجوده داخل النطاق</small></span><input type="checkbox" id="pjMid" ${P.midCheck ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+      </div></div>`
+    };
+  }
+  async function saveProject() {
+    readEditor();
+    if (!P.name) { K.toast("اكتب اسم المشروع"); $("#pName").focus(); return; }
+    P.extras = P.extras.filter((x) => x.k);
+    const badQ = P.questions.find((q) => !q.label || (["choice", "multi"].includes(q.type) && !(q.options || []).length));
+    if (badQ) { K.toast(badQ.label ? `أضف خيارات للسؤال: ${badQ.label}` : "في سؤال بلا نص"); return; }
+    const b = $("#dockSave"); b.disabled = true; b.textContent = "جار الحفظ…";
+    try {
+      const link = ($("#pTplLink") || {}).value || "";
+      const out = Object.assign({}, P); ["seatsLeft", "used", "inviteLink"].forEach((k) => delete out[k]);
+      if (out.geo && out.geo.lat === "") out.geo = null;
+      out.roles = (out.roles || []).filter((r) => r.title || r.count || r.tasks); // دور فارغ لا يُرسل
+      const r = await call("projectSave", { project: out, template: tplFile, templateLink: link.trim() });
+      K.toast(r.limited ? "حُفظ النطاق وتأكيد المنتصف (باقي الحقول بعد التعميد عبر الإدارة)" : "حُفظ المشروع");
+      $("#dock").hidden = true;
+      (PJ.saved || ((id) => ADM.open.project(id)))(r.id);
+    } catch (e) { K.toast(e.message, 4200); }
+    finally { b.disabled = false; b.textContent = "حفظ"; }
+  }
+  const fld = (id, label, html, hint) => `<div class="field"><label for="${id}">${label}</label>${html}${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
+  const inp = (id, v, a) => `<input class="input" id="${id}" value="${esc(v || "")}" ${a || ""}>`;
+  const segH = (name, opts, val, multi) => `<div class="seg" role="${multi ? "group" : "radiogroup"}">${opts.map((o) => { const on = multi ? (val || []).includes(o) : val === o; return `<label class="${on ? "checked" : ""}"><input type="${multi ? "checkbox" : "radio"}" name="${name}" value="${esc(o)}" ${on ? "checked" : ""}>${esc(o)}</label>`; }).join("")}</div>`;
+  function drawEditor() {
+    const g = P.kind === "general", pj = P.kind === "project", PC = pj ? projectCards() : null;
+    const states = g ? ["مفتوح", "مغلق"] : ["مفتوح", "مغلق", "مؤرشف"];
+    $("#view").innerHTML = `<div class="wrap step">
+      <div class="step-hero"><div><p class="eyebrow">${pj ? "المشاريع" : "البرامج"}</p><h1>${P.id ? esc(P.name) : pj ? "مشروع جديد" : "برنامج جديد"}</h1><p class="lead">${g ? "إعدادات التطوع العام وأسئلته وميثاقه" : pj ? "بيانات المشروع وأدواره وساعات أيامه، ثم اطلب تنفيذه" : "كل ما يحتاجه المتطوع عن البرنامج، وما يظهر في ميثاقه"}</p></div></div>
+      <div class="band" aria-hidden="true"></div>
+      ${g ? "" : `<div class="rules-box"><h3>قبل ما تنشئ البرنامج: شروط منصة العمل التطوعي</h3><ul>
+        <li>الحد الآمن <b>${toAr(T.LIMITS.day)} ساعات في اليوم</b> للفرصة، ولا تتقاطع مع فرص أخرى للجمعية في نفس الوقت حتى تقبلها المنصة.</li>
+        <li>إذا كانت الفرصة <b>بالشراكة مع جهة حكومية</b>: ${toAr(T.LIMITS.govDay)} ساعات في اليوم و${toAr(T.LIMITS.govMonth)} ساعة في الشهر للمتطوع.</li>
+        <li>إذا تجاوز وقت البرنامج الحد ولو بساعة، يُقسم تلقائيا في واجهة منصة التطوع إلى فترات (صباحي ومسائي، أو صباحي وظهري ومسائي) بنفس التواريخ.</li>
+        <li>عبّ قسم «بيانات منصة العمل التطوعي» كاملا، فهو ما ينسخه موظف الرفع إلى المنصة.</li></ul></div>`}
+      ${pj && P.returnNote ? `<div class="note-box"><strong>ملاحظة الإدارة عند الإعادة</strong>${esc(P.returnNote)}</div>` : ""}
+      <div class="card"><h2 class="card-title">الأساسيات</h2><div class="grid">
+        ${fld("pName", pj ? "اسم المشروع" : "اسم البرنامج", inp("pName", P.name))}
+        ${fld("pDesc", "وصف مختصر", `<textarea class="textarea" id="pDesc">${esc(P.desc)}</textarea>`)}
+        <div class="field"><span class="field-label">الصورة</span><div class="img-pick"><span class="prog-img" id="pImgBox">${P.image ? `<img src="${esc(P.image)}" alt="">` : g ? sapling : tree}</span><div class="row-actions"><label class="btn btn-line btn-sm">اختر صورة<input type="file" id="pImg" accept="image/*" hidden></label>${P.image ? '<button class="btn btn-ghost btn-sm" type="button" id="pImgRm">إزالة</button>' : ""}</div></div></div>
+        ${pj ? PC.basics : `<div class="field"><span class="field-label">التسجيل</span>${segH("pState", states, P.state)}<p class="hint">«مغلق» يخفيه عن المتطوعين مؤقتا، و«مؤرشف» ينقله لآخر القائمة.</p></div>`}
+      </div></div>
+      ${pj ? PC.times + PC.roles + PC.attend : `<div class="card"><h2 class="card-title">المكان والمواعيد</h2><div class="grid">
+        ${fld("pLoc", "المكان", inp("pLoc", P.location))}
+        <div class="grid grid-2">${fld("pStart", "تاريخ البداية", inp("pStart", P.startDate, 'type="date"'))}${fld("pEnd", "تاريخ النهاية", inp("pEnd", P.endDate, 'type="date"'))}</div>
+        <div class="field"><span class="field-label">الأيام</span>${segH("pDays", T.DAYS, P.days, true)}</div>
+        <div class="grid grid-2">${fld("pFrom", "الوقت من", inp("pFrom", P.timeFrom, 'type="time"'))}${fld("pTo", "إلى", inp("pTo", P.timeTo, 'type="time"'))}</div>
+        <div class="grid grid-2">${fld("pHours", "عدد الساعات التطوعية", inp("pHours", P.hours, 'inputmode="numeric" dir="ltr"'))}${fld("pSeats", "عدد المقاعد", inp("pSeats", P.seats, 'inputmode="numeric" dir="ltr"'), "اتركه فارغا إذا ما فيه حد. يقفل التسجيل تلقائيا إذا اكتمل.")}</div>
+        <div class="field"><span class="field-label">الفئة</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}</div>
+        ${g ? "" : `<label class="toggle"><span class="t">بالشراكة مع جهة حكومية<small>الحد يصير ${toAr(T.LIMITS.govDay)} ساعات يوميا و${toAr(T.LIMITS.govMonth)} ساعة شهريا</small></span><input type="checkbox" id="plGov" ${P.platform.govPartner ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <div id="pSplit"></div>`}
+      </div></div>`}
+      ${g ? "" : platformCard()}
+      <div class="card"><h2 class="card-title">تفاصيل إضافية</h2><p class="hint" style="margin:-10px 0 14px">أي بند تبيه يظهر للمتطوع، مثل المهام أو المتطلبات أو الزي. ويصير له مكان في الميثاق باسمه.</p>
+        <div class="rep" id="exList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="exAdd" style="margin-top:12px">${ic.plus}إضافة بند</button></div>
+      <div class="card"><h2 class="card-title">أسئلة التسجيل</h2><p class="hint" style="margin:-10px 0 14px">تظهر للمتطوع بعد ما يختار ${g ? "التطوع العام" : "البرنامج"}، وكل جواب له عمود في ورقة البرنامج.</p>
+        <div class="rep" id="qList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="qAdd" style="margin-top:12px">${ic.plus}إضافة سؤال</button></div>
+      <div class="card"><h2 class="card-title">الميثاق</h2><div class="grid">
+        <label class="toggle"><span class="t">توقيع صاحب العمل لغير السعوديين<small>غير السعودي يكتب جوال صاحب العمل، ويوصله رابط على الواتساب يوقّع منه إلكترونيا</small></span><input type="checkbox" id="pEmp" ${P.employerSig ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <div class="field"><span class="field-label">قالب الميثاق</span>
+          <p class="hint" style="margin-bottom:6px">${P.templateName ? `القالب الحالي: <strong style="font-weight:500;color:var(--ink)">${esc(P.templateName)}</strong>` : "لا يوجد قالب خاص، يُستخدم القالب الافتراضي."}</p>
+          <label class="drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span id="tplName">ارفع ملف Word (.docx) ${P.templateName ? "لاستبداله" : ""}</span><input type="file" id="pTpl" hidden accept=".docx,.doc,.odt,.rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"></label>
+          ${fld("pTplLink", "أو رابط ملف Google Docs", inp("pTplLink", "", 'dir="ltr" placeholder="https://docs.google.com/document/d/..."'))}
+        </div>
+        <div><p class="field-label" style="margin:0 0 8px">الأماكن اللي تكتبها في القالب <small class="hint" style="display:inline">اضغط للنسخ</small></p>${phChips()}</div>
+        ${P.id ? '<div><button class="btn btn-line btn-icon" type="button" id="tplPrev">' + ic.doc + "معاينة الميثاق ببيانات تجريبية</button></div>" : ""}
+      </div></div></div>`;
+    drawExtras(); drawQs(); drawSplit();
+    if (pj) {
+      drawRoles(); drawSched();
+      $("#roleAdd").onclick = () => { readEditor(); P.roles.push(ROLE_DEF()); drawRoles(); $$("#roleList .role-item:last-child input")[0].focus(); };
+      $("#pSched").addEventListener("change", (e) => {
+        const row = e.target.closest(".sched-row");
+        if (row && e.target.dataset.sd === "on") { row.classList.toggle("on", e.target.checked); $$("input[data-sd]:not([data-sd=on])", row).forEach((i) => (i.disabled = !e.target.checked)); if (e.target.checked && !$('[data-sd="hours"]', row).value) $('[data-sd="hours"]', row).value = "4"; }
+        readEditor(); drawSched();
+      });
+      $("#pSched").addEventListener("input", () => { readEditor(); drawSched(); });
+      ["pStart", "pEnd"].forEach((id) => $("#" + id).addEventListener("change", () => { readEditor(); drawSched(); }));
+      $("#geoHere").onclick = () => {
+        if (!navigator.geolocation) { K.toast("المتصفح لا يدعم تحديد الموقع"); return; }
+        navigator.geolocation.getCurrentPosition((pos) => { $("#geoLat").value = pos.coords.latitude.toFixed(6); $("#geoLng").value = pos.coords.longitude.toFixed(6); readEditor(); geoLink(); K.toast("أُخذ موقعك الحالي (دقة " + toAr(Math.round(pos.coords.accuracy)) + " متر)"); },
+          () => K.toast("تعذر تحديد الموقع، اسمح للمتصفح بالوصول للموقع"), { enableHighAccuracy: true, timeout: 15000 });
+      };
+      $("#geoLat").addEventListener("change", () => {
+        const m = $("#geoLat").value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || $("#geoLat").value.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
+        if (m) { $("#geoLat").value = m[1]; $("#geoLng").value = m[2]; }
+        readEditor(); geoLink();
+      });
+      $("#geoLng").addEventListener("change", () => { readEditor(); geoLink(); });
+    }
+    ["pFrom", "pTo", "pHours", "pSeats", "pStart", "pEnd"].forEach((id) => $("#" + id) && $("#" + id).addEventListener("input", () => { readEditor(); drawSplit(); }));
+    $$('input[name="pDays"]').forEach((i) => i.addEventListener("change", () => { readEditor(); drawSplit(); }));
+    if ($("#plGov")) $("#plGov").onchange = () => { readEditor(); drawSplit(); drawSched(); };
+    if ($("#plMain")) $("#plMain").onchange = () => { readEditor(); P.platform.subField = ""; $("#plSub").innerHTML = subOpts(); };
+    $("#pImg").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; P.image = await T.compressImage(f, 640, 0.8, 45000); readEditor(); drawEditor(); };
+    if ($("#pImgRm")) $("#pImgRm").onclick = () => { readEditor(); P.image = ""; drawEditor(); };
+    $("#exAdd").onclick = () => { readEditor(); P.extras.push({ k: "", v: "" }); drawExtras(); $$("#exList .rep-item:last-child input")[0].focus(); };
+    $("#qAdd").onclick = () => { readEditor(); P.questions.push({ id: "q" + Math.random().toString(36).slice(2, 7), label: "", type: "text", required: false, options: [] }); drawQs(); $$("#qList .rep-item:last-child input")[0].focus(); };
+    $("#pTpl").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; tplFile = { name: f.name, mime: f.type || "application/vnd.openxmlformats-officedocument.wordprocessingml.document", b64: T.dataToB64(await T.readAsDataURL(f)) }; $("#tplName").textContent = "سيُرفع عند الحفظ: " + f.name; };
+    if ($("#tplPrev")) $("#tplPrev").onclick = async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      try { const f = await call("previewTemplate", { programId: P.id }); const u = URL.createObjectURL(T.b64ToBlob(f.b64, f.mime)); modal("معاينة الميثاق", `<iframe class="pdf-frame" src="${u}" title="معاينة"></iframe>`, `<span class="grow"></span><a class="btn btn-primary btn-icon" href="${u}" download="${esc(f.name)}">${ic.down}تنزيل</a>`, { wide: true }); }
+      catch (x) { K.toast(x.message); } finally { b.disabled = false; }
+    };
+    $$("#view .ph").forEach((b) => b.onclick = () => { const t = b.textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => K.toast("نُسخ " + t)).catch(() => K.toast(t)); });
+    K.bindChoices($("#view"));
+  }
+  function geoLink() { const a = $("#geoMap"); if (!a) return; const G = P.geo || {}; a.hidden = !G.lat; if (G.lat) a.href = `https://www.google.com/maps?q=${G.lat},${G.lng}`; }
+  function drawSplit() {
+    const box = $("#pSplit"); if (!box) return;
+    const sp = T.splitPeriods(P);
+    if (!sp.daily) { box.innerHTML = `<p class="hint">حدد الوقت من وإلى، ونتحقق من حد المنصة اليومي (${toAr(sp.limit)} ساعات).</p>`; return; }
+    const hrs = (n) => toAr(Math.round(n * 10) / 10);
+    let h = sp.over
+      ? `<div class="split-alert"><strong>الوقت اليومي ${hrs(sp.daily)} ساعات، يتجاوز حد المنصة (${toAr(sp.limit)} ساعات)</strong><span>يُقسم تلقائيا في واجهة منصة التطوع إلى ${nPeriods(sp.n)}:</span><ul>${sp.periods.map((x) => `<li>${x.name}: ${T.programTime({ timeFrom: x.from, timeTo: x.to })} (${hrs(x.daily)} ساعات يوميا)</li>`).join("")}</ul></div>`
+      : `<p class="hint" style="color:var(--green)">الوقت اليومي ${hrs(sp.daily)} ساعات، ضمن حد المنصة (${toAr(sp.limit)} ساعات).</p>`;
+    if (sp.monthOver) h += `<div class="split-alert"><strong>تجاوز الحد الشهري للشراكة الحكومية</strong><span>أكثر شهر فيه ${hrs(sp.monthMax)} ساعة للمتطوع، والحد ${toAr(T.LIMITS.govMonth)} ساعة. قلّل الأيام أو قسّم البرنامج.</span></div>`;
+    box.innerHTML = h;
+  }
+  const subOpts = () => `<option value="">اختر</option>` + ((T.FIELDS[P.platform.mainField] || []).map((x) => `<option ${P.platform.subField === x ? "selected" : ""}>${esc(x)}</option>`).join(""));
+  function platformCard() {
+    const L = P.platform, O = T.PLATFORM_OPTS;
+    const sel = (id, opts, v) => `<select class="select" id="${id}"><option value="">اختر</option>${opts.map((o) => `<option ${v === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+    const ta = (id, v, ph) => `<textarea class="textarea" id="${id}" placeholder="${esc(ph || "")}">${esc(v)}</textarea>`;
+    const yn = (id, label, v, hint) => `<label class="toggle"><span class="t">${label}${hint ? `<small>${hint}</small>` : ""}</span><input type="checkbox" id="${id}" ${v ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>`;
+    return `<div class="card"><h2 class="card-title">بيانات منصة العمل التطوعي</h2><p class="hint" style="margin:-10px 0 14px">نفس حقول نموذج «إنشاء فرصة تطوعية» في المنصة. الاسم والوصف والمواعيد والمقاعد والفئة تؤخذ من أعلاه.</p><div class="grid">
+      <h3 class="sec-title">معلومات الفرصة</h3>
+      <div class="grid grid-2">${fld("plMain", "مجال التطوع الرئيسي", sel("plMain", Object.keys(T.FIELDS), L.mainField))}${fld("plSub", "مجال التطوع الفرعي", `<select class="select" id="plSub">${subOpts()}</select>`)}</div>
+      <div class="grid grid-3">${fld("plValue", "القيمة التقديرية لكل ساعة (ريال)", inp("plValue", L.hourValue, 'inputmode="numeric" dir="ltr"'), "لقياس الأثر الاقتصادي، وليست مبلغا يُدفع للمتطوع")}${fld("plCoord", "المنسق", inp("plCoord", L.coordinator))}${fld("plCoordPh", "جوال المنسق", inp("plCoordPh", L.coordinatorPhone, 'inputmode="tel" dir="ltr"'))}</div>
+      ${fld("plOrgB", "الفوائد العائدة على الجهة", ta("plOrgB", L.orgBenefits))}
+      <h3 class="sec-title">خصائص الفرصة</h3>
+      <div class="grid grid-2">${fld("plLevel", "مستوى التطوع", sel("plLevel", O.level, L.level), "عام: بلا خبرة — مهاري: مهارات محددة — احترافي: خبرات أو مؤهلات متقدمة")}${fld("plPart", "نوع المشاركة", sel("plPart", O.participation, L.participation))}</div>
+      ${yn("plUrgent", "الفرصة عاجلة", L.urgent, "تحتاج متطوعين بشكل عاجل وسريع")}
+      ${yn("plRemote", "الفرصة متاحة عن بعد", L.remote, "إذا كانت تتطلب الحضور اتركه مغلقا، ويُستخدم المكان أعلاه")}
+      ${yn("plPubNow", "النشر في المنصة مباشرة بعد قبولها", L.publishNow)}
+      ${fld("plPubDate", "تاريخ النشر (إذا لم يكن مباشرة)", inp("plPubDate", L.publishDate, 'type="date"'))}
+      <h3 class="sec-title">خصائص المتطوع المستهدف</h3>
+      <div class="grid grid-3">${fld("plVType", "نوع المتطوعين", sel("plVType", O.volunteerType, L.volunteerType))}${fld("plAgeFrom", "العمر من", inp("plAgeFrom", L.ageFrom, 'inputmode="numeric" dir="ltr"'))}${fld("plAgeTo", "العمر إلى", inp("plAgeTo", L.ageTo, 'inputmode="numeric" dir="ltr"'))}</div>
+      <div class="grid grid-2">${fld("plDis", "مناسبة لذوي الإعاقة", sel("plDis", O.disability, L.disability))}${fld("plDisT", "أنواع الإعاقة المسموحة (إذا لبعضهم)", inp("plDisT", L.disabilityTypes))}</div>
+      <h3 class="sec-title">المؤهلات والمتطلبات</h3>
+      ${fld("plTasks", "مهام المتطوع", ta("plTasks", L.tasks, "الأعمال والمسؤوليات التي سيقوم بها المتطوع"))}
+      <div class="grid grid-2">${fld("plLang", "اللغة المطلوبة", inp("plLang", L.languages))}${fld("plInt", "مقابلة شخصية", sel("plInt", O.interview, L.interview))}</div>
+      ${fld("plReq", "متطلبات إضافية من المتطوع", ta("plReq", L.extraReqs))}
+      <h3 class="sec-title">محتوى الفرصة والدعم</h3>
+      ${fld("plVolB", "الفوائد العائدة على المتطوع", ta("plVolB", L.volBenefits))}
+      ${fld("plSupport", "الدعم المقدم من الجهة للمتطوع", ta("plSupport", L.support))}
+      <h3 class="sec-title">الفترة</h3>
+      <div class="grid grid-2">${fld("plSup", "مشرف الفترة", inp("plSup", L.supervisor))}${fld("plWait", "عدد مقاعد قائمة الانتظار", inp("plWait", L.waitlist, 'inputmode="numeric" dir="ltr"'))}</div>
+      <h3 class="sec-title">المرفقات</h3>
+      ${fld("plVideo", "رابط الفيديو", inp("plVideo", L.videoUrl, 'dir="ltr" placeholder="https://"'))}
+    </div></div>`;
+  }
+  function phChips() {
+    const groups = T.PLACEHOLDERS.slice();
+    const ex = (P.extras || []).filter((x) => x.k).map((x) => T.phKey(x.k));
+    if (ex.length) groups.splice(2, 0, ["تفاصيلك الإضافية", ex]);
+    return groups.map(([g, ks]) => `<div class="ph-group"><h5>${g}</h5><div class="chips">${ks.map((k) => `<button type="button" class="ph ${T.IMAGE_KEYS.includes(k) ? "img" : ""}">{${esc(k)}}</button>`).join("")}</div></div>`).join("");
+  }
+  function drawExtras() {
+    $("#exList").innerHTML = P.extras.map((x, i) => `<div class="rep-item"><div class="rep-line"><input class="input" data-ex="k" data-i="${i}" placeholder="اسم البند (مثل: المهام)" value="${esc(x.k)}" aria-label="اسم البند"><input class="input" data-ex="v" data-i="${i}" placeholder="القيمة" value="${esc(x.v)}" aria-label="القيمة"><button class="icon-btn" type="button" data-exrm="${i}" aria-label="حذف">${ic.trash}</button></div></div>`).join("") || '<p class="hint">لا توجد بنود</p>';
+    $$("[data-exrm]").forEach((b) => b.onclick = () => { readEditor(); P.extras.splice(+b.dataset.exrm, 1); drawExtras(); });
+  }
+  function drawQs() {
+    $("#qList").innerHTML = P.questions.map((q, i) => `<div class="rep-item"><div class="q-line">
+        <input class="input" data-q="label" data-i="${i}" placeholder="نص السؤال" value="${esc(q.label)}" aria-label="نص السؤال">
+        <select class="select" data-q="type" data-i="${i}" aria-label="نوع السؤال">${QTYPES.map(([v, t]) => `<option value="${v}" ${q.type === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <label class="toggle"><span class="t">إلزامي</span><input type="checkbox" data-q="required" data-i="${i}" ${q.required ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <button class="icon-btn" type="button" data-qrm="${i}" aria-label="حذف السؤال">${ic.trash}</button></div>
+        ${["choice", "multi"].includes(q.type) ? `<textarea class="textarea" data-q="options" data-i="${i}" placeholder="الخيارات، كل خيار في سطر" style="min-height:80px" aria-label="الخيارات">${esc((q.options || []).join("\n"))}</textarea>` : ""}</div>`).join("") || '<p class="hint">لا توجد أسئلة</p>';
+    $$("[data-qrm]").forEach((b) => b.onclick = () => { readEditor(); P.questions.splice(+b.dataset.qrm, 1); drawQs(); });
+    $$('#qList select[data-q="type"]').forEach((s) => s.onchange = () => { readEditor(); drawQs(); });
+  }
+  function readEditor() {
+    const v = (id) => ($("#" + id) ? $("#" + id).value.trim() : "");
+    if (P.kind === "project") {
+      Object.assign(P, { name: v("pName"), desc: v("pDesc"), location: v("pLoc"), startDate: v("pStart"), endDate: v("pEnd"),
+        gender: ($('input[name="pGender"]:checked') || {}).value || "الكل", employerSig: !!($("#pEmp") && $("#pEmp").checked),
+        gherasProgram: v("pjProg"), size: ($('input[name="pjSize"]:checked') || {}).value || P.size || "", midCheck: !!($("#pjMid") && $("#pjMid").checked),
+        geo: { lat: T.toEn(v("geoLat")), lng: T.toEn(v("geoLng")), radius: T.toEn(v("geoRad")) || 150, label: v("geoLabel") } });
+      P.schedule = $$("#pSched .sched-row").filter((r) => $('[data-sd="on"]', r).checked)
+        .map((r) => ({ day: +r.dataset.day, from: $('[data-sd="from"]', r).value || "16:00", hours: T.toEn($('[data-sd="hours"]', r).value).replace(/[^\d.]/g, "") }));
+      $$("[data-rl]").forEach((el) => { const r = P.roles[+el.dataset.i], k = el.dataset.rl; if (!r) return; r[k] = k === "childContact" ? el.checked : ["count", "hours", "transport", "meal", "hourRate"].includes(k) ? T.toEn(el.value).replace(/[^\d.]/g, "") : el.value.trim(); });
+    } else Object.assign(P, {
+      name: v("pName"), desc: v("pDesc"), location: v("pLoc"), startDate: v("pStart"), endDate: v("pEnd"),
+      timeFrom: v("pFrom"), timeTo: v("pTo"), hours: T.toEn(v("pHours")).replace(/\D/g, ""), seats: T.toEn(v("pSeats")).replace(/\D/g, ""),
+      state: ($('input[name="pState"]:checked') || {}).value || P.state,
+      gender: ($('input[name="pGender"]:checked') || {}).value || "الكل",
+      days: T.DAYS.filter((d) => $$('input[name="pDays"]:checked').some((i) => i.value === d)),
+      employerSig: !!($("#pEmp") && $("#pEmp").checked)
+    });
+    if (P.platform && $("#plMain")) {
+      const num = (id) => T.toEn(v(id)).replace(/[^\d.]/g, ""), chk = (id) => !!($("#" + id) && $("#" + id).checked);
+      Object.assign(P.platform, {
+        mainField: v("plMain"), subField: v("plSub"), hourValue: num("plValue"), coordinator: v("plCoord"), coordinatorPhone: T.toEn(v("plCoordPh")), orgBenefits: v("plOrgB"),
+        level: v("plLevel"), participation: v("plPart"), urgent: chk("plUrgent"), remote: chk("plRemote"), publishNow: chk("plPubNow"), publishDate: v("plPubDate"),
+        volunteerType: v("plVType"), ageFrom: num("plAgeFrom"), ageTo: num("plAgeTo"), disability: v("plDis"), disabilityTypes: v("plDisT"),
+        tasks: v("plTasks"), languages: v("plLang"), interview: v("plInt"), extraReqs: v("plReq"), volBenefits: v("plVolB"), support: v("plSupport"),
+        supervisor: v("plSup"), waitlist: num("plWait"), videoUrl: v("plVideo"), govPartner: chk("plGov")
+      });
+    }
+    $$("[data-ex]").forEach((el) => { P.extras[+el.dataset.i][el.dataset.ex] = el.value.trim(); });
+    $$("[data-q]").forEach((el) => {
+      const q = P.questions[+el.dataset.i], k = el.dataset.q;
+      if (k === "required") q.required = el.checked;
+      else if (k === "options") q.options = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      else q[k] = el.value.trim();
+    });
+  }
+  async function saveProgram() {
+    readEditor();
+    if (!P.name) { K.toast("اكتب اسم البرنامج"); $("#pName").focus(); return; }
+    P.extras = P.extras.filter((x) => x.k);
+    const badQ = P.questions.find((q) => !q.label || (["choice", "multi"].includes(q.type) && !(q.options || []).length));
+    if (badQ) { K.toast(badQ.label ? `أضف خيارات للسؤال: ${badQ.label}` : "في سؤال بلا نص"); return; }
+    const b = $("#dockSave"); b.disabled = true; b.textContent = "جار الحفظ…";
+    try {
+      const link = ($("#pTplLink") || {}).value || "";
+      const out = Object.assign({}, P); delete out.seatsLeft; delete out.used;
+      const r = await call("saveProgram", { program: out, template: tplFile, templateLink: link.trim() });
+      await reload();
+      const sp = T.splitPeriods(P);
+      if (sp.over) K.toast(`حُفظ البرنامج. تنبيه: تجاوز الحد اليومي (${toAr(sp.limit)} ساعات)، فقُسّم في منصة التطوع إلى ${nPeriods(sp.n)}: ${sp.periods.map((x) => x.name).join("، ")}`, 6500);
+      else K.toast(tplFile || link ? "حُفظ البرنامج ورُفع القالب" : "حُفظ البرنامج");
+      editProgram(r.id);
+    } catch (e) { K.toast(e.message, 4200); }
+    finally { b.disabled = false; b.textContent = "حفظ"; }
+  }
+
+  // ===================== المتطوعون =====================
+  let V = null, vq = "";
+  const PLATFORM = (window.TG_CONFIG && TG_CONFIG.PLATFORM_COLUMNS) || [
+    ["رقم الهوية", "nationalId"], ["الاسم", "name"], ["الجنس", "gender"], ["الجنسية", "nationality"], ["تاريخ الميلاد", "birthDate"],
+    ["رقم الجوال", "phone"], ["البريد الإلكتروني", "email"], ["المدينة", "city"], ["المؤهل العلمي", "qualification"],
+    ["اسم الفرصة", "program"], ["عدد الساعات", "hours"], ["تاريخ البداية", "startDate"], ["تاريخ النهاية", "endDate"]
+  ];
+  async function viewVolunteers() {
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "المتطوعون", "سجل المتطوعين، ورفعه وتصديره بملف Excel")}<p class="empty">جار التحميل…</p></div>`;
+    try { V = await call("adminVolunteers"); } catch (e) { K.toast(e.message); return; }
+    if (tab !== "volunteers") return;
+    const vols = V.volunteers || [];
+    const approved = (V.regs || []).filter((r) => r.status === S_.APPROVED);
+    const progs = [...new Set(approved.map((r) => r.programName))];
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "المتطوعون", "سجل المتطوعين، ورفعه وتصديره بملف Excel", vols.length)}
+      <div class="xl-grid">
+        <div class="card xl-card"><h2 class="card-title">رفع بيانات المتطوعين</h2>
+          <ol class="xl-steps"><li>نزّل النموذج وعبّه، كل متطوع في صف.</li><li>ارفعه هنا، ونوريك ملخصا قبل الحفظ.</li><li>إذا كتب المتطوع هويته في التسجيل، تطلع بياناته كاملة تلقائيا.</li></ol>
+          <div class="row-actions"><button class="btn btn-line btn-icon" type="button" id="xlTpl">${ic.down}تنزيل النموذج</button><label class="btn btn-primary btn-icon">${ic.plus}رفع ملف Excel<input type="file" id="xlIn" hidden accept=".xlsx,.xls,.csv"></label></div></div>
+        <div class="card xl-card"><h2 class="card-title">التصدير</h2>
+          <p class="hint" style="margin:-8px 0 14px">ملف Excel لكل المتطوعين، أو ملف بقالب منصة التطوع للتسجيلات المعتمدة.</p>
+          <div class="grid"><button class="btn btn-line btn-icon" type="button" id="xlAll">${ic.down}تصدير كل المتطوعين</button>
+          <div class="xl-row"><select class="select" id="xlProg" aria-label="البرنامج"><option value="">كل البرامج المعتمدة (${toAr(approved.length)})</option>${progs.map((p) => `<option>${esc(p)}</option>`).join("")}</select><button class="btn btn-ok btn-icon" type="button" id="xlPlat">${ic.down}تصدير لمنصة التطوع</button></div></div></div>
+      </div>
+      <div class="filters" style="grid-template-columns:1fr"><input class="input" id="vq" type="search" placeholder="ابحث بالاسم أو رقم الهوية أو الجوال" value="${esc(vq)}" aria-label="بحث"></div>
+      <div class="reg-list" id="volList"></div></div>`;
+    drawVols(); bindSwipe($("#volList"));
+    $("#vq").addEventListener("input", (e) => { vq = e.target.value; drawVols(); });
+    $("#xlTpl").onclick = downloadTemplate;
+    $("#xlAll").onclick = exportAll;
+    $("#xlPlat").onclick = exportPlatform;
+    $("#xlIn").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
+  }
+  function volStats(id) {
+    const rs = (V.regs || []).filter((r) => r.nationalId === id);
+    const ap = rs.filter((r) => r.status === S_.APPROVED);
+    return { count: rs.length, programs: rs.map((r) => r.programName), hours: ap.reduce((a, r) => a + (Number(r.hours) || 0), 0) };
+  }
+  function drawVols() {
+    const q = T.toEn(vq.trim()).toLowerCase();
+    const list = (V.volunteers || []).filter((v) => !q || [v.name, v.nationalId, v.phone].some((x) => String(x || "").toLowerCase().includes(q)));
+    $("#volList").innerHTML = list.length ? list.slice(0, 300).map((v) => { const st = volStats(v.nationalId); return `<div class="swipe" data-vid="${esc(v.nationalId)}"><div class="swipe-bg" aria-hidden="true">${ic.trash}<span>حذف</span></div><div class="reg-row swipe-row">
+        <span><span class="nm">${esc(v.name)}</span><small><bdi dir="ltr">${esc(v.nationalId)}</bdi> — ${esc(T.nationalityText(v))}</small></span>
+        <span class="pg"><bdi dir="ltr">${esc(v.phone || "—")}</bdi><small>${esc(v.email || "بلا بريد")}</small></span>
+        <span class="dt"><small>${st.count ? `${toAr(st.count)} تسجيل${st.hours ? " — " + toAr(st.hours) + " ساعة معتمدة" : ""}` : "لم يسجل بعد"}</small></span>
+        <span class="chip">${v.source === "ملف" ? "من الملف" : "سجّل بنفسه"}</span></div></div>`; }).join("") + (list.length > 300 ? `<p class="empty">يظهر أول ٣٠٠، استخدم البحث</p>` : "")
+      : `<p class="empty">${(V.volunteers || []).length ? "لا نتائج مطابقة" : "لا يوجد متطوعون بعد. ارفع ملف Excel أو انتظر أول تسجيل"}</p>`;
+  }
+  // سحب صف المتطوع لليمين سحبة قوية ← رسالة تأكيد الحذف
+  function bindSwipe(host) {
+    let row = null, wrap = null, x0 = 0, y0 = 0, dx = 0, on = false, horiz = null;
+    const reset = (r) => { r.style.transition = "transform .25s ease"; r.style.transform = ""; r.parentElement.classList.remove("armed"); };
+    host.addEventListener("pointerdown", (e) => {
+      const r = e.target.closest(".swipe-row"); if (!r || e.button > 0) return;
+      row = r; wrap = r.parentElement; x0 = e.clientX; y0 = e.clientY; dx = 0; on = true; horiz = null;
+      row.style.transition = "none";
+    });
+    host.addEventListener("pointermove", (e) => {
+      if (!on || !row) return;
+      const mx = e.clientX - x0, my = e.clientY - y0;
+      if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { horiz = Math.abs(mx) > Math.abs(my); if (horiz) row.setPointerCapture(e.pointerId); }
+      if (!horiz) return;
+      e.preventDefault();
+      dx = Math.max(0, mx);
+      row.style.transform = `translateX(${dx}px)`;
+      wrap.classList.toggle("armed", dx > row.offsetWidth * 0.4);
+    });
+    const end = () => {
+      if (!on || !row) return;
+      on = false;
+      const r = row, w = wrap, strong = horiz && dx > r.offsetWidth * 0.4;
+      reset(r);
+      if (strong) confirmDelete(w.dataset.vid);
+      row = wrap = null;
+    };
+    host.addEventListener("pointerup", end);
+    host.addEventListener("pointercancel", end);
+  }
+  function confirmDelete(id) {
+    const v = (V.volunteers || []).find((x) => x.nationalId === id); if (!v) return;
+    const st = volStats(id);
+    modal("حذف المتطوع", `<p style="margin:0 0 10px;font-size:17px">هل تريد حذف المتطوع <strong style="font-weight:500">${esc(v.name)}</strong>؟</p>
+      <p class="hint" style="margin:0">رقم الهوية <bdi dir="ltr">${esc(v.nationalId)}</bdi>. يُحذف من سجل المتطوعين فقط${st.count ? `، وتبقى تسجيلاته (${toAr(st.count)}) وعقوده المعتمدة محفوظة` : ""}.</p>`,
+      `<button class="btn btn-primary" type="button" data-close>العودة بدون حذف</button><span class="grow"></span><button class="btn btn-danger" type="button" id="delGo">حذف</button>`);
+    $("#delGo").onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "جار الحذف…";
+      try { await call("deleteVolunteer", { nationalId: id }); V.volunteers = V.volunteers.filter((x) => x.nationalId !== id); closeModal(); drawVols(); K.toast("حُذف " + v.name); }
+      catch (x) { K.toast(x.message); e.target.disabled = false; e.target.textContent = "حذف"; }
+    };
+  }
+  function saveBook(XLSX, sheets, name) {
+    const wb = XLSX.utils.book_new();
+    wb.Workbook = { Views: [{ RTL: true }] };
+    sheets.forEach(([title, aoa, widths]) => {
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws["!cols"] = (widths || aoa[0].map(() => 18)).map((w) => ({ wch: w }));
+      XLSX.utils.book_append_sheet(wb, ws, title);
+    });
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    const blob = new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 5000);
+    K.toast("نزل الملف: " + name);
+  }
+  const today = () => new Date().toISOString().slice(0, 10);
+  async function downloadTemplate() {
+    const XLSX = await T.loadXlsx();
+    const head = T.IMPORT_COLUMNS.map((c) => c[0]);
+    const ex = ["1012345678", "مثال: محمد عبدالله سعد الغامدي", "سعودي", "ذكر", "1995-04-21", "0551234567", "name@example.com", "الرياض", "السويدي", "بكالوريوس", "تربية خاصة", "", ""];
+    saveBook(XLSX, [
+      ["المتطوعون", [head, ex], [16, 30, 12, 8, 14, 13, 26, 12, 12, 14, 16, 18, 16]],
+      ["التعليمات", [["التعليمات"], ["امسح صف المثال، واكتب كل متطوع في صف."], ["رقم الهوية أو الإقامة والاسم إلزاميان، والباقي اختياري."], ["الجنسية: سعودي، أو اسم الجنسية مثل مصري."], ["الجنس: ذكر أو أنثى."], ["تاريخ الميلاد: 1995-04-21 أو 21/04/1995."], ["الجوال: 05xxxxxxxx."], ["البريد اختياري، وتصل عليه الوثيقة ورابط المتابعة."], ["إذا كان رقم الهوية موجودا من قبل، تتحدث بياناته بالقيم غير الفارغة."]], [70]]
+    ], "نموذج بيانات المتطوعين.xlsx");
+  }
+  async function exportAll() {
+    const XLSX = await T.loadXlsx();
+    const head = T.IMPORT_COLUMNS.map((c) => c[0]).concat(["البرامج", "عدد التسجيلات", "الساعات المعتمدة", "المصدر"]);
+    const rows = (V.volunteers || []).map((v) => { const st = volStats(v.nationalId); return T.IMPORT_COLUMNS.map(([, k]) => (k === "nationality" ? T.nationalityText(v) : v[k] || "")).concat([st.programs.join("، "), st.count, st.hours, v.source === "ملف" ? "ملف" : "تسجيل"]); });
+    saveBook(XLSX, [["المتطوعون", [head].concat(rows)]], `متطوعو غراس ${today()}.xlsx`);
+  }
+  async function exportPlatform() {
+    const XLSX = await T.loadXlsx();
+    const prog = $("#xlProg").value;
+    const vmap = {}; (V.volunteers || []).forEach((v) => (vmap[v.nationalId] = v));
+    const regs = (V.regs || []).filter((r) => r.status === S_.APPROVED && (!prog || r.programName === prog));
+    if (!regs.length) { K.toast("لا توجد تسجيلات معتمدة للتصدير"); return; }
+    const rows = regs.map((r) => {
+      const p = Object.assign({}, vmap[r.nationalId] || {}, r.person || {});
+      const val = { nationalId: p.nationalId, name: p.name, gender: p.gender, nationality: T.nationalityText(p), birthDate: p.birthDate, phone: p.phone, email: p.email, city: p.city, district: p.district,
+        qualification: p.qualification, major: p.major, employer: p.employer, jobTitle: p.jobTitle, program: r.programName, hours: Number(r.hours) || "", startDate: r.startDate, endDate: r.endDate, approvedAt: String(r.approvedAt || "").slice(0, 10), regId: r.regId };
+      return PLATFORM.map(([, k]) => (val[k] == null ? "" : val[k]));
+    });
+    saveBook(XLSX, [["المتطوعون", [PLATFORM.map((c) => c[0])].concat(rows)]], `منصة التطوع - ${prog || "كل البرامج"} ${today()}.xlsx`);
+  }
+  async function importFile(f) {
+    let XLSX; try { XLSX = await T.loadXlsx(); } catch (e) { K.toast(e.message); return; }
+    let rows;
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+      const hi = aoa.findIndex((r) => r.some((c) => /هوية|إقامة|اقامة/.test(String(c))));
+      if (hi < 0) { K.toast("ما لقينا عمود رقم الهوية. استخدم النموذج"); return; }
+      const head = aoa[hi].map((c) => String(c).trim());
+      const col = {};
+      T.IMPORT_COLUMNS.forEach(([label, k]) => {
+        let i = head.indexOf(label);
+        if (i < 0) i = head.findIndex((h) => h && (h.includes(label.split(" ")[0]) || (k === "nationalId" && /هوية|إقامة/.test(h)) || (k === "phone" && /جوال/.test(h)) || (k === "email" && /بريد|إيميل|ايميل/.test(h)) || (k === "birthDate" && /ميلاد/.test(h)) || (k === "name" && /اسم/.test(h) && !/جنسية/.test(h))));
+        if (i >= 0) col[k] = i;
+      });
+      rows = aoa.slice(hi + 1).map((r, n) => ({ n: hi + n + 2, raw: r })).filter((x) => x.raw.some((c) => String(c).trim()) && !/^مثال/.test(String(x.raw[col.name] || "")));
+      rows = rows.map((x) => { const o = {}; Object.keys(col).forEach((k) => (o[k] = x.raw[col[k]])); return Object.assign({ n: x.n }, T.normalizeImported(o)); });
+    } catch (e) { K.toast("تعذر قراءة الملف، تأكد أنه Excel"); return; }
+    const exist = new Set((V.volunteers || []).map((v) => v.nationalId));
+    const seen = new Set();
+    rows.forEach((r) => { if (!r.errors.length && seen.has(r.person.nationalId)) r.errors.push("رقم الهوية مكرر في الملف"); seen.add(r.person.nationalId); });
+    const good = rows.filter((r) => !r.errors.length), bad = rows.filter((r) => r.errors.length), warn = good.filter((r) => r.warns.length);
+    const nNew = good.filter((r) => !exist.has(r.person.nationalId)).length;
+    const li = (r, list) => `<li><b>صف ${toAr(r.n)}</b> — ${esc(r.person.name || r.person.nationalId || "")}: ${esc(list.join("، "))}</li>`;
+    modal("مراجعة الملف قبل الحفظ", `<div class="stat-row">
+        <div class="stat" style="--c:var(--st-approved);cursor:default"><b>${toAr(nNew)}</b><span>متطوع جديد</span></div>
+        <div class="stat" style="--c:var(--st-pending);cursor:default"><b>${toAr(good.length - nNew)}</b><span>تحديث بيانات</span></div>
+        <div class="stat" style="--c:var(--danger);cursor:default"><b>${toAr(bad.length)}</b><span>صف مرفوض</span></div></div>
+      ${bad.length ? `<h3 class="sec-title">صفوف لن تُرفع</h3><ul class="xl-errs">${bad.slice(0, 30).map((r) => li(r, r.errors)).join("")}</ul>` : ""}
+      ${warn.length ? `<h3 class="sec-title">تُرفع مع ملاحظة</h3><ul class="xl-errs warn">${warn.slice(0, 30).map((r) => li(r, r.warns)).join("")}</ul>` : ""}
+      ${!good.length ? '<p class="empty">ما فيه صفوف صالحة للرفع</p>' : ""}`,
+      `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="xlGo" ${good.length ? "" : "disabled"}>احفظ ${toAr(good.length)} متطوع</button>`);
+    $("#xlGo").onclick = async (e) => {
+      e.target.disabled = true; e.target.textContent = "جار الحفظ…";
+      try {
+        const res = await call("importVolunteers", { rows: good.map((r) => r.person) });
+        closeModal(); K.toast(`أُضيف ${toAr(res.added)} وتحدّث ${toAr(res.updated)}`, 4000); viewVolunteers();
+      } catch (x) { K.toast(x.message); e.target.disabled = false; e.target.textContent = "حاول مرة أخرى"; }
+    };
+  }
+
+  // ===================== منصة التطوع (واجهة موظف الرفع) =====================
+  let PL = null;
+  const yesNo = (b) => (b ? "نعم" : "لا");
+  async function viewPlatform() {
+    const lead = "بيانات كل فرصة مرتبة بنفس نموذج منصة العمل التطوعي، وبجنب كل حقل زر نسخ";
+    $("#view").innerHTML = `<div class="wrap step">${hero(ROLE === "uploader" ? "منصة التطوع" : "لوحة الإدارة", "منصة التطوع", lead)}<p class="empty">جار التحميل…</p></div>`;
+    try { PL = await call("platformLoad"); } catch (e) { K.toast(e.message); if (/رمز/.test(e.message)) logout(); return; }
+    if (tab !== "platform") return;
+    const list = (PL.programs || []).filter((p) => p.state !== "مؤرشف").sort((a, b) => (a.order || 0) - (b.order || 0));
+    const cnt = (id) => (PL.regs || []).filter((r) => r.programId === id).length;
+    const allRegs = PL.regs || [], stc = (st) => allRegs.filter((r) => (r.platformStatus || "") === st).length;
+    $("#view").innerHTML = `<div class="wrap step">${hero(ROLE === "uploader" ? "منصة التطوع" : "لوحة الإدارة", "منصة التطوع", lead, list.length)}
+      ${allRegs.length ? `<div class="card"><h2 class="card-title">المتطوعون والمنصة الوطنية</h2><div class="chips">${PL_ST.map(([v, t]) => `<span class="chip">${t}: ${toAr(stc(v))}</span>`).join("")}</div>
+        <div class="pj-actions" style="margin:14px 0 0;align-items:center"><select class="select" id="plAllSt" style="max-width:240px" aria-label="الحالة"><option value="*">كل المعتمدين</option>${PL_ST.map(([v, t]) => `<option value="${esc(v)}" ${v === "" ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <button class="btn btn-ok btn-icon" type="button" id="plAllXl">${ic.down}تنزيل Excel من كل البرامج</button></div></div>` : ""}
+      <div class="prog-admin">${list.map((p) => `<button class="pa-card" type="button" data-pl="${esc(p.id)}"><span class="prog-img" aria-hidden="true">${p.image ? `<img src="${esc(p.image)}" alt="">` : tree}</span><span><h4>${esc(p.name)}</h4><span class="chips"><span class="chip">${esc(p.state)}</span><span class="chip">${toAr(cnt(p.id))} متطوع معتمد</span>${(p.platform || {}).mainField ? "" : '<span class="chip warn">بيانات المنصة ناقصة</span>'}${overChip(p)}</span></span></button>`).join("") || '<p class="empty">لا توجد برامج</p>'}</div>
+      ${ROLE === "uploader" ? '<div class="row-actions" style="margin-top:22px"><span style="flex:1"></span><button class="btn btn-ghost" type="button" id="plOut">تسجيل الخروج</button></div>' : ""}</div>`;
+    $("#view").onclick = (e) => { const b = e.target.closest("[data-pl]"); if (b) platformDetail(b.dataset.pl); };
+    if ($("#plOut")) $("#plOut").onclick = logout;
+    if ($("#plAllXl")) $("#plAllXl").onclick = async () => {
+      const f = $("#plAllSt").value, XLSX = await T.loadXlsx();
+      const pick = allRegs.filter((r) => f === "*" || (r.platformStatus || "") === f);
+      if (!pick.length) { K.toast("لا يوجد متطوعون بهذه الحالة"); return; }
+      const head = PLATFORM.map((c) => c[0]).concat(["حالة المنصة", "تاريخ الحالة", "رقم التسجيل"]);
+      const rows = pick.map((r) => { const p = PL.programs.find((x) => x.id === r.programId) || {}; return platformRow(r, p, {}).concat([plStText(r.platformStatus), String(r.platformUpdated || "").slice(0, 10), r.regId]); });
+      saveBook(XLSX, [["المتطوعون", [head].concat(rows)]], `منصة التطوع - ${f === "*" ? "كل المعتمدين" : plStText(f)} ${today()}.xlsx`);
+    };
+  }
+  function platformDetail(id) {
+    $("#view").onclick = null;
+    const p = PL.programs.find((x) => x.id === id); if (!p) return;
+    const L = Object.assign({}, PL_DEF, p.platform || {}), sp = T.splitPeriods(p);
+    const regs = (PL.regs || []).filter((r) => r.programId === id).sort((a, b) => String(a.approvedAt).localeCompare(String(b.approvedAt)));
+    const genderTxt = { "الكل": "الجنسين", "رجال": "ذكور", "نساء": "إناث" }[p.gender] || p.gender;
+    const period = (x) => `من ${T.fmtDate(p.startDate) || "—"} إلى ${T.fmtDate(p.endDate) || "—"}${(p.days || []).length ? "، " + p.days.join("، ") : ""}، ${T.programTime({ timeFrom: x.from || p.timeFrom, timeTo: x.to || p.timeTo })}`;
+    const sec = (title, rows) => `<div class="card"><h2 class="card-title">${title}</h2><div class="cp-list">${rows.map(([k, v]) => { const t = String(v == null ? "" : v).trim(); return `<div class="cp-row"><span class="cp-k">${k}</span><span class="cp-v ${t ? "" : "cp-none"}">${t ? esc(t) : "لم يُعبأ"}</span>${t ? `<button class="icon-btn cp-btn" type="button" data-copy="${esc(t)}" aria-label="نسخ ${esc(k)}">${ic.copy}</button>` : "<span></span>"}</div>`; }).join("")}</div></div>`;
+    const periods = (sp.periods.length ? sp.periods : [{ name: "", from: p.timeFrom, to: p.timeTo, hours: Number(p.hours) || 0, seats: Number(p.seats) || 0 }]);
+    const assign = (i) => periods[periods.length > 1 ? i % periods.length : 0];
+    $("#view").innerHTML = `<div class="wrap step">
+      <div class="step-hero"><div><p class="eyebrow">منصة التطوع</p><h1>${esc(p.name)}</h1><p class="lead">انسخ كل حقل وضعه في نموذج «إنشاء فرصة تطوعية» بنفس الترتيب</p></div></div>
+      <div class="band" aria-hidden="true"></div>
+      ${sp.over ? `<div class="split-alert"><strong>تجاوز الحد اليومي: ${toAr(Math.round(sp.daily * 10) / 10)} ساعات، والحد ${toAr(sp.limit)} ساعات${sp.gov ? " (شراكة حكومية)" : ""}</strong><span>قُسّم البرنامج إلى ${nPeriods(sp.n)} بنفس التواريخ. أضف كل فترة في المنصة كفترة مستقلة، ووزّع المتطوعين عليها كما في الجدول أدناه.</span></div>` : ""}
+      ${sp.monthOver ? `<div class="split-alert"><strong>تجاوز الحد الشهري للشراكة الحكومية</strong><span>أكثر شهر فيه ${toAr(sp.monthMax)} ساعة للمتطوع، والحد ${toAr(T.LIMITS.govMonth)} ساعة.</span></div>` : ""}
+      ${sec("معلومات الفرصة", [["مسمى الفرصة", p.name], ["وصف الفرصة", p.desc], ["مجال التطوع الرئيسي", L.mainField], ["مجال التطوع الفرعي", L.subField], ["القيمة التقديرية لكل ساعة", L.hourValue], ["منسق", [L.coordinator, L.coordinatorPhone].filter(Boolean).join(" — ")], ["الفوائد العائدة على الجهة", L.orgBenefits]])}
+      ${sec("خصائص الفرصة", [["مستوى التطوع", L.level], ["نوع المشاركة", L.participation], ["هل تعتبر الفرصة عاجلة", yesNo(L.urgent)], ["النشر على المنصة مباشرة بعد قبولها", L.publishNow ? "نعم، أرغب في النشر مباشرة" : "لا، أرغب في النشر في وقت آخر" + (L.publishDate ? " — " + T.fmtDate(L.publishDate) : "")], ["هل الفرصة متاحة عن بعد", L.remote ? "نعم، الفرصة عن بعد" : "لا، الفرصة تتطلب الحضور"], ["موقع التنفيذ", L.remote ? "" : p.location]])}
+      ${sec("خصائص المتطوع المستهدف", [["نوع المتطوعين", L.volunteerType], ["الفئة العمرية", L.ageFrom || L.ageTo ? `من ${L.ageFrom || "—"} إلى ${L.ageTo || "—"} سنة` : ""], ["الجنس", genderTxt], ["هل الفرصة مناسبة لذوي الإعاقة", L.disability + (L.disability === "مناسبة لبعض ذوي الإعاقة" && L.disabilityTypes ? ": " + L.disabilityTypes : "")]])}
+      ${sec("المؤهلات والمتطلبات", [["مهام المتطوع", L.tasks], ["اللغة المطلوبة", L.languages], ["هل تتطلب مقابلة شخصية", L.interview === "لا" || !L.interview ? "لا" : "نعم، " + L.interview], ["متطلبات إضافية من المتطوع", L.extraReqs]])}
+      ${sec("محتوى الفرصة والدعم", [["الفوائد العائدة على المتطوع", L.volBenefits], ["الدعم المقدم من الجهة للمتطوع", L.support]])}
+      ${periods.map((x, i) => sec(periods.length > 1 ? `الفترة ${toAr(i + 1)}: ${x.name}` : "الفترة", [["موعد الفترة", period(x)], ["عدد المتطوعين للفترة", x.seats || ""], ["مشرف الفترة", L.supervisor], ["عدد مقاعد قائمة الانتظار", L.waitlist], ["ساعات المتطوع في الفترة", x.hours || ""]])).join("")}
+      ${sec("المرفقات والمواد الداعمة", [["رابط الفيديو", L.videoUrl]])}
+      <div class="card"><h2 class="card-title">المتطوعون المعتمدون (${toAr(regs.length)})</h2>
+        ${regs.length ? `<div class="reg-list">${regs.map((r, i) => { const x = assign(i), v = r.person || {}; return `<div class="reg-row" style="cursor:default"><span><span class="nm">${esc(v.name)}</span><small><bdi dir="ltr">${esc(v.nationalId)}</bdi> — ${esc(T.nationalityText(v))}</small></span><span class="pg"><bdi dir="ltr">${esc(v.phone || "—")}</bdi></span><span class="dt"><small>${x.name ? esc(x.name) + " — " : ""}${toAr(x.hours || 0)} ساعة</small></span><select class="select pl-st" data-plst="${esc(r.regId)}" aria-label="حالة المنصة: ${esc(v.name)}">${PL_ST.map(([sv, st]) => `<option value="${esc(sv)}" ${(r.platformStatus || "") === sv ? "selected" : ""}>${st}</option>`).join("")}</select><button class="icon-btn cp-btn" type="button" data-copy="${esc(v.nationalId)}" aria-label="نسخ رقم الهوية">${ic.copy}</button></div>`; }).join("")}</div>
+          <div class="pj-actions" style="margin:14px 0 0;align-items:center"><span class="hint" style="margin:0">حالة الكل:</span><select class="select" id="plBulk" style="max-width:200px" aria-label="حالة الكل">${PL_ST.map(([sv, st]) => `<option value="${esc(sv)}">${st}</option>`).join("")}</select><button class="btn btn-line btn-sm" type="button" id="plBulkGo">تطبيق على الكل</button></div>
+          <div class="row-actions" style="margin-top:16px"><button class="btn btn-ok btn-icon" type="button" id="plXl">${ic.down}تنزيل ملف Excel للمتطوعين</button></div>` : '<p class="empty">لا يوجد متطوعون معتمدون في هذا البرنامج بعد</p>'}</div>
+      <div class="row-actions"><button class="btn btn-ghost" type="button" id="plBack">رجوع للبرامج</button></div></div>`;
+    window.scrollTo(0, 0);
+    $("#view").onclick = (e) => { const b = e.target.closest("[data-copy]"); if (b) copyText(b.dataset.copy, "نُسخ"); };
+    const setSt = async (ids, st, el) => {
+      el.disabled = true;
+      try { const r = await call("platformStatus", { regIds: ids, status: st }); PL.regs.forEach((x) => { if (ids.includes(x.regId)) { x.platformStatus = st; x.platformUpdated = r.at; } }); K.toast(`حُدّثت حالة ${toAr(r.updated)}: ${plStText(st)}`); }
+      catch (x) { K.toast(x.message, 4500); }
+      el.disabled = false;
+    };
+    $("#view").onchange = (e) => { const s = e.target.closest("[data-plst]"); if (s) setSt([s.dataset.plst], s.value, s); };
+    if ($("#plBulkGo")) $("#plBulkGo").onclick = async (e) => { const st = $("#plBulk").value; await setSt(regs.map((r) => r.regId), st, e.target); platformDetail(id); };
+    $("#plBack").onclick = () => { $("#view").onchange = null; viewPlatform(); };
+    if ($("#plXl")) $("#plXl").onclick = async () => {
+      const XLSX = await T.loadXlsx();
+      const head = PLATFORM.map((c) => c[0]).concat(periods.length > 1 ? ["الفترة"] : [], ["حالة المنصة"]);
+      const rows = regs.map((r, i) => platformRow(r, p, assign(i)).concat(periods.length > 1 ? [assign(i).name] : [], [plStText(r.platformStatus)]));
+      saveBook(XLSX, [["المتطوعون", [head].concat(rows)]], `منصة التطوع - ${p.name} ${today()}.xlsx`);
+    };
+  }
+
+  // ——— المنصة الوطنية: الحالة اليدوية لكل متطوع (الجزء الخامس) ———
+  const PL_ST = [["", "لم يُدعَ"], ["دُعي", "دُعي"], ["قبل الدعوة", "قبل الدعوة"], ["أُضيف", "أُضيف"]];
+  const plStText = (v) => (PL_ST.find((x) => x[0] === (v || "")) || PL_ST[0])[1];
+  function platformRow(r, p, x) {
+    const v = r.person || {};
+    const val = { nationalId: v.nationalId, name: v.name, gender: v.gender, nationality: T.nationalityText(v), birthDate: v.birthDate, phone: v.phone, email: v.email, city: v.city, district: v.district,
+      qualification: v.qualification, major: v.major, employer: v.employer, jobTitle: v.jobTitle, program: p.name, hours: (x && x.hours) || p.hours || "", startDate: p.startDate, endDate: p.endDate, approvedAt: String(r.approvedAt || "").slice(0, 10), regId: r.regId };
+    return PLATFORM.map(([, k]) => (val[k] == null ? "" : val[k]));
+  }
+
+  // ===================== المشرفون =====================
+  function viewSupervisors(editId) {
+    const s = D.supervisors.find((x) => x.id === editId) || null;
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "المشرفون", "لكل مشرف رمز اعتماد خاص وصورة توقيعه، وتُكتب تحت توقيعه في الوثيقة", D.supervisors.length)}
+      <div class="sup-list">${D.supervisors.map((x) => `<div class="sup-row"><div><h4>${esc(x.name)}</h4><small>${esc(x.title)}</small></div><span class="sig-thumb">${x.hasSignature ? '<em>التوقيع مرفوع ✓</em>' : "<em>بلا توقيع</em>"}</span><button class="btn btn-line btn-sm" type="button" data-sup="${esc(x.id)}">تعديل</button></div>`).join("") || '<p class="empty">لا يوجد مشرفون بعد</p>'}</div>
+      <div class="card" style="margin-top:22px" id="supForm"><h2 class="card-title">${s ? "تعديل: " + esc(s.name) : "إضافة مشرف"}</h2><div class="grid">
+        <div class="grid grid-2">${fld("sName", "الاسم", inp("sName", s && s.name))}${fld("sTitle", "الصفة", inp("sTitle", s && s.title, 'placeholder="مثال: مشرف البرامج"'))}</div>
+        ${fld("sCode", "رمز الاعتماد", inp("sCode", "", 'type="password" autocomplete="new-password" dir="ltr"'), s ? "اتركه فارغا لإبقاء الرمز الحالي" : "رمز سري يكتبه المشرف عند كل اعتماد")}
+        <div class="field"><span class="field-label">صورة التوقيع</span><div class="img-pick"><span class="sig-thumb" id="sSigBox"><em>${s && s.hasSignature ? "مرفوع، ارفع صورة جديدة لاستبداله" : "لم يُرفع"}</em></span><label class="btn btn-line btn-sm">ارفع صورة<input type="file" id="sSig" accept="image/*" hidden></label></div><p class="hint">وقّع على ورقة بيضاء وصوّرها. نشيل البياض تلقائيا.</p></div>
+        <div class="row-actions"><button class="btn btn-primary" type="button" id="sSave">${s ? "حفظ التعديل" : "إضافة المشرف"}</button>${s ? '<button class="btn btn-ghost" type="button" id="sCancel">إلغاء</button><span style="flex:1"></span><button class="btn btn-danger" type="button" id="sDel">حذف المشرف</button>' : ""}</div>
+      </div></div></div>`;
+    let sig = "";
+    $("#view").onclick = (e) => { const b = e.target.closest("[data-sup]"); if (b) { viewSupervisors(b.dataset.sup); $("#supForm").scrollIntoView({ behavior: "smooth" }); } };
+    $("#sSig").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; sig = await T.transparentPng(f); $("#sSigBox").innerHTML = `<img src="${sig}" alt="التوقيع">`; };
+    if ($("#sCancel")) $("#sCancel").onclick = () => viewSupervisors();
+    if ($("#sDel")) $("#sDel").onclick = async (ev) => { const db = ev.currentTarget; if (!db.dataset.sure) { db.dataset.sure = "1"; db.textContent = "اضغط مرة ثانية للتأكيد"; return; } try { await call("removeSupervisor", { id: s.id }); await reload(); viewSupervisors(); K.toast("حُذف المشرف"); } catch (x) { K.toast(x.message); } };
+    $("#sSave").onclick = async (e) => {
+      const name = $("#sName").value.trim(), title = $("#sTitle").value.trim(), code = $("#sCode").value.trim();
+      if (!name || !title) { K.toast("اكتب الاسم والصفة"); return; }
+      if (!s && !code) { K.toast("اكتب رمز الاعتماد"); return; }
+      if (code && code.length < 4) { K.toast("الرمز ٤ خانات على الأقل"); return; }
+      if (!s && !sig) { K.toast("ارفع صورة التوقيع"); return; }
+      e.target.disabled = true;
+      try { await call("saveSupervisor", { supervisor: { id: s ? s.id : "", name, title, code, signature: sig } }); await reload(); viewSupervisors(); K.toast("حُفظ المشرف"); }
+      catch (x) { K.toast(x.message); e.target.disabled = false; }
+    };
+  }
+
+  // ===================== الإعدادات =====================
+  // إعدادات المرحلة الثانية (الحضور والسقف والمسير ومراكز التكلفة ونماذج الواتساب)
+  const P2_NUM = [
+    ["الساعات والدورة", [["monthlyCap", "سقف الساعات في الدورة لغراس كلها", 1, 744, "ساعة"], ["cycleStartDay", "يوم بداية الدورة", 1, 28, "من الشهر"]]],
+    ["الحضور", [["checkInBefore", "يفتح التحضير قبل الموعد بـ", 0, 120, "دقيقة"], ["checkInAfter", "ويغلق بعد الموعد بـ", 0, 120, "دقيقة"],
+      ["checkoutGrace", "مهلة تسجيل الخروج بعد نهاية الدوام", 0, 120, "دقيقة"], ["midWindow", "مهلة تأكيد منتصف الدوام", 5, 120, "دقيقة"],
+      ["geoTolerance", "سماحية دقة الموقع", 0, 500, "متر"]]],
+    ["المسير", [["payrollOpenHour", "ساعة تنبيه فتح المسير يوم بداية الدورة", 0, 23, "من ٠ إلى ٢٣"], ["lateAlertDay", "يوم تنبيه المتأخر في التعميد", 1, 28, "من الشهر"],
+      ["payoutDay", "يوم الصرف (والتنبيه قبله بيوم)", 1, 28, "من الشهر"]]],
+    ["عام", [["minorAge", "يلزم توقيع ولي الأمر لمن عمره أقل من", 10, 21, "سنة"], ["weeklyHour", "ساعة التقرير الأسبوعي", 0, 23, "من ٠ إلى ٢٣"]]]
+  ];
+  function p2Card(st) {
+    const s = st.phase2 || {}, tpls = st.templates || [], ok = s.waApproved || [];
+    const days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+    const num = ([k, label, lo, hi, unit]) => fld("p2_" + k, label, `<div class="unit-in">${inp("p2_" + k, s[k] == null ? "" : String(s[k]), `inputmode="numeric" dir="ltr"`)}<span>${unit}</span></div>`);
+    const extra = (title) => title === "الساعات والدورة"
+      ? fld("p2_capPeriod", "فترة السقف", `<select class="select" id="p2_capPeriod"><option value="cycle" ${s.capPeriod !== "month" ? "selected" : ""}>دورة المسير</option><option value="month" ${s.capPeriod === "month" ? "selected" : ""}>الشهر الميلادي</option></select>`)
+      : title === "عام" ? fld("p2_weeklyDay", "يوم التقرير الأسبوعي", `<select class="select" id="p2_weeklyDay">${days.map((d, i) => `<option value="${i}" ${Number(s.weeklyDay) === i ? "selected" : ""}>${d}</option>`).join("")}</select>`) : "";
+    return `<div class="card"><h2 class="card-title">تشغيل المشاريع والمسير</h2><p class="hint" style="margin:-10px 0 14px">تسري على كل المشاريع من لحظة الحفظ.</p>
+      ${P2_NUM.map(([title, list]) => `<h3 class="p2-h">${title}</h3><div class="grid grid-2">${list.map(num).join("")}${extra(title)}</div>`).join("")}
+      <h3 class="p2-h">مراكز التكلفة (برامج غراس)</h3>${fld("p2_programs", "برنامج في كل سطر، بترتيب أعمدة «توزيع مراكز التكلفة» في كشف المكافآت", `<textarea class="input" id="p2_programs" rows="5">${esc((s.gherasPrograms || []).join("\n"))}</textarea>`)}
+      <h3 class="p2-h">نماذج الواتساب المعتمدة</h3><p class="hint" style="margin:-4px 0 10px">فعّل النموذج بعد أن تعتمده Meta. وما لم يُفعّل يصل نصه بالبريد.</p>
+      <div class="p2-tpls">${tpls.map((t) => `<label class="p2-check"><input type="checkbox" data-p2wa="${esc(t.key)}" ${ok.indexOf(t.key) >= 0 ? "checked" : ""}><span><b dir="ltr">${esc(t.key)}</b><small>${esc(t.text)}…</small></span></label>`).join("")}</div>
+      ${st.env === "test" ? `<h3 class="p2-h">بيئة الاختبار</h3><label class="p2-check"><input type="checkbox" id="p2_real" ${s.testRealSend ? "checked" : ""}><span>إرسال الرسائل فعليا <small>الافتراضي: تُحاكى في سجل الرسائل ولا تُرسل</small></span></label>` : ""}</div>`;
+  }
+  function p2Read() {
+    const o = {};
+    for (const [, list] of P2_NUM) for (const [k, label, lo, hi] of list) {
+      const el = document.getElementById("p2_" + k), v = Number(T.toEn(el.value).trim());
+      if (!Number.isInteger(v) || v < lo || v > hi) { K.toast(`${label}: رقم صحيح من ${toAr(lo)} إلى ${toAr(hi)}`); el.focus(); return null; }
+      o[k] = v;
+    }
+    o.capPeriod = document.getElementById("p2_capPeriod").value; o.weeklyDay = Number(document.getElementById("p2_weeklyDay").value);
+    o.gherasPrograms = document.getElementById("p2_programs").value.split("\n").map((x) => x.trim()).filter(Boolean);
+    if (!o.gherasPrograms.length) { K.toast("أضف برنامجا واحدا على الأقل في مراكز التكلفة"); return null; }
+    o.waApproved = Array.from(document.querySelectorAll("[data-p2wa]")).filter((x) => x.checked).map((x) => x.dataset.p2wa);
+    const real = document.getElementById("p2_real"); if (real) o.testRealSend = real.checked;
+    return o;
+  }
+  function viewSettings() {
+    const st = D.settings || {}, wa = st.wa || {};
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "الإعدادات", "ختم الجمعية، والتنبيهات، وتشغيل المشاريع والمسير، ورمز الدخول")}
+      <div class="card"><h2 class="card-title">ختم الجمعية</h2><div class="img-pick"><span class="sig-thumb" id="stampBox" style="height:120px;min-width:120px">${st.stamp ? `<img src="${esc(st.stamp)}" alt="الختم" style="max-height:108px">` : st.hasStamp ? "<em>مرفوع</em>" : "<em>لم يُرفع</em>"}</span><div><label class="btn btn-line btn-sm">ارفع صورة الختم<input type="file" id="stampFile" accept="image/*" hidden></label><p class="hint" style="margin-top:8px">صورة واضحة للختم على خلفية بيضاء، ونشيل البياض تلقائيا.</p></div></div></div>
+      <div class="card"><h2 class="card-title">بريد التنبيهات</h2>${fld("alertEmail", "يوصله تنبيه عند كل تسجيل جديد، ورفع وثيقة صاحب العمل، وإعادة الإرسال بعد التعديل", inp("alertEmail", st.alertEmail, 'type="email" dir="ltr"'))}</div>
+      <div class="card"><h2 class="card-title">رمز موظف منصة التطوع</h2><p class="hint" style="margin:-10px 0 14px">رمز مستقل يفتح تبويب «منصة التطوع» فقط، بدون العقود والاعتماد والإعدادات. ${st.hasUploader ? "الرمز مضبوط." : "لم يُضبط بعد."}</p>${fld("upCode", "الرمز الجديد", inp("upCode", "", 'type="password" autocomplete="new-password" dir="ltr"'), "٦ خانات على الأقل. اتركه فارغا لإبقاء الحالي.")}</div>
+      <div class="card"><h2 class="card-title">الواتساب (Kapso)</h2><p class="hint" style="margin:-10px 0 14px">يرسل رابط توقيع صاحب العمل تلقائيا من رقم الجمعية. ${wa.ready ? '<b style="color:var(--green);font-weight:500">مفعّل</b>' : '<b style="color:var(--danger);font-weight:500">غير مفعّل</b>'}</p><div class="grid">
+        <div class="grid grid-2">${fld("waPhoneId", "معرف رقم الواتساب (Phone Number ID)", inp("waPhoneId", wa.phoneNumberId, 'dir="ltr"'))}${fld("waKey", "مفتاح Kapso (API Key)", inp("waKey", "", 'type="password" autocomplete="new-password" dir="ltr" placeholder="' + (wa.hasKey ? "محفوظ، اكتب مفتاحا جديدا لاستبداله" : "") + '"'))}</div>
+        <div class="grid grid-2">${fld("waTpl", "اسم القالب المعتمد", inp("waTpl", wa.template || "employer_signature", 'dir="ltr"'))}${fld("waLang", "لغة القالب", inp("waLang", wa.lang || "ar", 'dir="ltr"'))}</div>
+        ${fld("waUrl", "عنوان الإرسال", inp("waUrl", wa.url || "", 'dir="ltr" placeholder="https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages"'), "اتركه فارغا لاستخدام العنوان الافتراضي")}
+        <p class="hint">نص القالب: السلام عليكم، طلب منك {{1}} التوقيع على ميثاق التطوع في {{2}} لدى جمعية غراس لتنمية الطفل. للاطلاع والتوقيع: {{3}}</p>
+        ${wa.ready ? '<div class="row-actions"><input class="input" id="waTestTo" dir="ltr" inputmode="tel" maxlength="10" placeholder="05xxxxxxxx" style="max-width:200px"><button class="btn btn-line btn-sm" type="button" id="waTest">رسالة تجربة</button></div>' : ""}
+      </div></div>
+      ${p2Card(st)}
+      <div class="card"><h2 class="card-title">رمز دخول اللوحة</h2><div class="grid grid-2">${fld("nc1", "الرمز الجديد", inp("nc1", "", 'type="password" autocomplete="new-password" dir="ltr"'))}${fld("nc2", "أعد كتابته", inp("nc2", "", 'type="password" autocomplete="new-password" dir="ltr"'))}</div><p class="hint" style="margin-top:8px">اتركه فارغا إذا ما تبي تغيّره.</p></div>
+      <div class="row-actions"><button class="btn btn-primary" type="button" id="setSave">حفظ الإعدادات</button><span style="flex:1"></span><button class="btn btn-ghost" type="button" id="logout">تسجيل الخروج</button></div></div>`;
+    let stamp = "";
+    $("#stampFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; stamp = await T.transparentPng(f, 700); $("#stampBox").innerHTML = `<img src="${stamp}" alt="الختم" style="max-height:108px">`; };
+    $("#logout").onclick = logout;
+    if ($("#waTest")) $("#waTest").onclick = async (e) => {
+      const to = T.toEn($("#waTestTo").value).replace(/\D/g, "");
+      if (!/^05\d{8}$/.test(to)) { K.toast("اكتب جوالا صحيحا"); return; }
+      e.target.disabled = true;
+      try { await call("testWhatsapp", { to }); K.toast("أُرسلت رسالة التجربة"); } catch (x) { K.toast(x.message, 6000); } finally { e.target.disabled = false; }
+    };
+    $("#setSave").onclick = async (e) => {
+      const em = $("#alertEmail").value.trim(), a = $("#nc1").value.trim(), b = $("#nc2").value.trim(), up = $("#upCode").value.trim();
+      if (up && up.length < 6) { K.toast("رمز موظف المنصة ٦ خانات على الأقل"); return; }
+      if (up && up === a) { K.toast("رمز موظف المنصة لازم يختلف عن رمز الإدارة"); return; }
+      const waOut = { phoneNumberId: $("#waPhoneId").value.trim(), template: $("#waTpl").value.trim(), lang: $("#waLang").value.trim(), url: $("#waUrl").value.trim() };
+      if ($("#waKey").value.trim()) waOut.apiKey = $("#waKey").value.trim();
+      if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { K.toast("البريد غير صحيح"); return; }
+      if (a || b) { if (a !== b) { K.toast("الرمزان غير متطابقين"); return; } if (a.length < 6) { K.toast("رمز الدخول ٦ خانات على الأقل"); return; } }
+      e.target.disabled = true;
+      try {
+        const phase2 = p2Read(); if (!phase2) { e.target.disabled = false; return; }
+        await call("saveSettings", { alertEmail: em, stamp, newAdminCode: a, uploaderCode: up, wa: waOut, phase2 });
+        if (a) { CODE = a; try { sessionStorage.setItem(SK, a); } catch (x) {} }
+        await reload(); viewSettings(); K.toast("حُفظت الإعدادات");
+      } catch (x) { K.toast(x.message); e.target.disabled = false; }
+    };
+  }
+
+  Object.assign(VIEWS, { regs: viewRegs, volunteers: viewVolunteers, programs: viewPrograms, platform: viewPlatform, supervisors: viewSupervisors, settings: viewSettings });
+  $("#outBtn").onclick = logout;
+
+  // واجهة مشتركة لملفات الأجزاء (portal.js وما بعده)
+  const ADM = window.ADM = {
+    VIEWS, open: { reg: openReg }, call, modal, closeModal, hero, fld, inp, segH, ic, copyText, fmtDT, go, reload, tree, sapling,
+    me: () => ME, isAdmin, env: () => ENV, data: () => D, editProject, setOnModalClose: (f) => { onModalClose = f; },
+    addTab(key, label, roles, view, opts) { VIEWS[key] = view; if (opts && opts.adminIndex != null) ADMIN_TABS.splice(opts.adminIndex, 0, [key, label]); EXTRA_TABS.push([key, label, opts && opts.adminIndex != null ? roles.filter((r) => r !== "admin") : roles]); },
+    get tab() { return tab; }
+  };
+
+  // دخول تلقائي: رابط بضغطة (#k=) أو جلسة محفوظة أو رمز الإدارة في نفس الجلسة
+  window.addEventListener("DOMContentLoaded", async () => {
+    const k = (location.hash.match(/[#&]k=([a-f0-9]{32,})/) || [])[1];
+    if (k) {
+      history.replaceState(null, "", location.pathname + location.search);
+      try {
+        const r = await T.call("magic", { k });
+        SESS = r.sess; CODE = ""; try { localStorage.setItem(SK_SESS, SESS); } catch (e) {}
+        setMe(await T.call("adminLogin", { sess: SESS, siteUrl: location.href })); afterEnter = { purpose: r.purpose, ref: r.ref };
+        await enter(); return;
+      } catch (e) { K.toast(e.message, 5000); }
+    }
+    let saved = "", sess = ""; try { saved = sessionStorage.getItem(SK) || ""; sess = localStorage.getItem(SK_SESS) || ""; } catch (e) {}
+    if (sess) { try { const r = await T.call("adminLogin", { sess }); SESS = sess; setMe(r); await enter(); return; } catch (e) { try { localStorage.removeItem(SK_SESS); } catch (x) {} } }
+    if (saved) { try { const r = await T.call("adminLogin", { admin: saved }); CODE = saved; setMe(r); await enter(); return; } catch (e) {} }
+    K.stage.start($("#screenGate"));
+  });
+})();

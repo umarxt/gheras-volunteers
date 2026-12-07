@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D2142">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>تطوع غراس</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="preload" href="assets/fonts/din-next-arabic.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try { var t = localStorage.getItem("gheras-theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="kit.css?v=20261206h">
+  <link rel="stylesheet" href="app.css?v=20261206h">
+</head>
+<body class="stage-mode">
+
+  <header class="topbar" id="topbar" hidden>
+    <div class="topbar-inner">
+      <a href="#" id="homeLink" aria-label="الرئيسية"><img class="topbar-logo logo-color" src="assets/logo.png" alt="غراس"><img class="topbar-logo logo-white" src="assets/logo-white.png" alt="" aria-hidden="true"></a>
+      <div class="topbar-title" id="topbarTitle">تطوع غراس</div>
+      <div class="topbar-end">
+        <span class="topbar-save" id="saveState" aria-live="polite"></span>
+        <button class="tt" id="themeToggle" type="button" aria-label="الوضع الليلي" aria-pressed="false">
+          <span class="tt-hole" aria-hidden="true"></span>
+          <svg class="tt-man" viewBox="0 0 12 22" aria-hidden="true"><circle cx="6" cy="3.2" r="2.6"/><path class="tt-body" d="M6 6v7.5"/><path class="tt-arm" d="M6 8.5 3 11.5M6 8.5l3 3"/><path class="tt-leg tt-leg-a" d="M6 13.5 3.6 20"/><path class="tt-leg tt-leg-b" d="M6 13.5 8.4 20"/></svg>
+          <span class="tt-knob" aria-hidden="true">
+            <svg class="tt-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg>
+            <svg class="tt-moon" viewBox="0 0 24 24"><path d="M20 14.6A8.2 8.2 0 0 1 9.4 4a8.2 8.2 0 1 0 10.6 10.6Z"/></svg>
+          </span>
+        </button>
+      </div>
+    </div>
+    <div class="progress" aria-hidden="true"><span id="progressFill"></span></div>
+  </header>
+
+  <main id="app">
+    <!-- الرئيسية -->
+    <section class="screen stage" id="screenHome">
+      <div class="stage-light" aria-hidden="true"></div>
+      <div class="stage-inner">
+        <div class="stage-logo"><span class="halo" aria-hidden="true"></span><img src="assets/logo-white.png" alt="جمعية غراس لتنمية الطفل"></div>
+        <p class="stage-kicker">جمعية غراس لتنمية الطفل</p>
+        <h1 class="stage-title">تطوع غراس</h1>
+        <p class="stage-sub">ازرع أثرك معنا. سجّل في التطوع العام أو في أحد برامجنا، ووقّع ميثاق التطوع من جوالك.</p>
+        <div class="home-actions">
+          <button class="btn btn-stage" id="startBtn" type="button">سجّل متطوعا</button>
+          <button class="btn btn-onstage" id="resumeBtn" type="button" hidden>أكمل تسجيلك</button>
+        </div>
+        <button class="teams-tile" id="teamsBtn" type="button" aria-label="بوابة الفرق، قريبا">
+          <span class="teams-art" aria-hidden="true">
+            <svg viewBox="0 0 132 76">
+              <path class="tg-ground" d="M6 70h120"/>
+              <g class="tg-crane"><path class="tg-mast" d="M100 70V12M100 12H52M100 22l-12-10"/><path class="tg-rope" d="M60 12v14"/>
+                <g class="tg-load"><rect class="tg-block b3" x="51" y="26" width="18" height="11" rx="2"/></g></g>
+              <rect class="tg-block b1" x="40" y="57" width="22" height="13" rx="2"/>
+              <rect class="tg-block b2" x="46" y="44" width="18" height="13" rx="2"/>
+              <g class="tg-man"><circle class="tg-head" cx="22" cy="44" r="3.6"/><path d="M22 48v11M22 59l-4 11M22 59l4 11"/><g class="tg-arm"><path d="M22 51l8-4"/><path class="tg-hammer" d="M29 43v8M27 43h5"/></g><path d="M22 51l-5 5"/></g>
+              <g class="tg-spark"><path d="M36 44l3-3M37 49h4M35 40v-3"/></g>
+            </svg>
+          </span>
+          <span class="teams-t"><strong>بوابة الفرق</strong><span>مساحة لفرق المتطوعين ومهامها</span><span class="teams-bar"><i></i></span><small>جار العمل…</small></span>
+          <span class="soon">قريبا</span>
+        </button>
+        <div class="my-regs" id="myRegs" hidden></div>
+        <div class="stage-row">
+          <button class="stage-link" id="recoverBtn" type="button">سجلت قبل وضاع رابط المتابعة؟</button>
+          <a class="stage-link admin-link" href="admin.html">دخول الإدارة</a>
+        </div>
+        <form class="login-card" id="recoverForm" hidden novalidate style="margin-top:20px">
+          <p class="stage-kicker">استعادة رابط المتابعة</p>
+          <p class="stage-sub" style="margin-bottom:18px">اكتب رقم هويتك وجوالك المسجلين، ونرسل روابط تسجيلاتك إلى بريدك.</p>
+          <div class="grid">
+            <div class="code-well"><input id="recId" inputmode="numeric" dir="ltr" placeholder="رقم الهوية أو الإقامة" aria-label="رقم الهوية أو الإقامة" maxlength="10"></div>
+            <div class="code-well"><input id="recPhone" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" aria-label="رقم الجوال" maxlength="10"></div>
+            <button class="btn btn-stage" type="submit">أرسل الروابط إلى بريدي</button>
+          </div>
+          <p class="form-msg" id="recMsg" role="alert"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- خطوات التسجيل -->
+    <section class="screen steps" id="screenSteps" hidden><div id="stepHost"></div></section>
+
+    <!-- صفحة المتابعة -->
+    <section class="screen steps" id="screenStatus" hidden><div id="statusHost"></div></section>
+
+    <!-- الخاتمة -->
+    <section class="screen stage" id="screenDone" hidden>
+      <div class="stage-light" aria-hidden="true"></div>
+      <div class="stage-inner">
+        <svg class="done-mark" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke-width="5"/><path d="M38 62 L54 78 L84 46" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p class="stage-kicker" id="doneKicker">وصل تسجيلك</p>
+        <h1 class="stage-title">شكرا لك</h1>
+        <p class="stage-sub" id="doneSub"></p>
+        <p class="ref" id="doneRef"></p>
+        <div class="home-actions" style="margin-top:0">
+          <button class="btn btn-stage" id="doneNext" type="button">متابعة التسجيل</button>
+          <button class="btn btn-onstage" id="doneHome" type="button">الرئيسية</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="dock" id="dock" hidden>
+    <div class="dock-inner">
+      <button class="btn btn-ghost" id="prevBtn" type="button">السابق</button>
+      <div class="dock-count" id="dockCount"></div>
+      <button class="btn btn-primary" id="nextBtn" type="button">التالي</button>
+    </div>
+  </nav>
+
+  <div class="overlay" id="overlay" hidden>
+    <div class="courier-wrap" role="status" aria-live="polite">
+      <div class="courier-pill" id="courierPill">
+        <span class="btn-label"><i class="dot"></i><span>إرسال</span></span>
+        <div class="courier-scene" aria-hidden="true">
+          <span class="ground"></span>
+          <svg class="sender" id="sender" viewBox="0 0 16 30"><circle class="head" cx="8" cy="4" r="3.2"/><path d="M8 7.5V18"/><path class="arm arm-r" d="M8 10.5 12 14"/><path class="arm arm-l" d="M8 10.5 4.5 15"/><path class="leg leg-a" d="M8 18 5 27"/><path class="leg leg-b" d="M8 18l3 9"/></svg>
+          <span class="parcel" id="parcel"><i></i></span>
+          <div class="scooter" id="scooter">
+            <span class="speed"><i></i><i></i><i></i></span>
+            <svg viewBox="0 0 120 54"><rect class="rack" x="6" y="22" width="34" height="14" rx="3"/><rect class="stripe" x="10" y="27" width="10" height="2.4" rx="1.2"/><path class="deck" d="M24 41h70"/><rect class="seatbox" x="44" y="27" width="24" height="9" rx="4.5"/><path class="body" d="M66 36c8 0 14-1 20-6"/><rect class="lamp" x="62" y="31" width="13" height="4" rx="2"/><path class="stem" d="M94 41 88 14M84 14h8"/><g class="rider"><circle class="head" cx="58" cy="7" r="3.6"/><path d="M57.5 11 55 26"/><path d="M55 26h9l2 9"/><path d="M57 15 87 15"/><path class="rider-wave" d="M57 13.5l7-7"/></g><circle class="wheel" cx="22" cy="44" r="7"/><circle class="hub" cx="22" cy="44" r="2.4"/><circle class="wheel" cx="96" cy="44" r="7"/><circle class="hub" cx="96" cy="44" r="2.4"/></svg>
+          </div>
+        </div>
+      </div>
+      <p class="courier-label" id="overlayText">جار الإرسال…</p>
+      <div class="bar" id="courierBar"><span id="overlayBar"></span></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast-top" id="toastTop" role="status" aria-live="polite"></div>
+
+  <footer class="footer" id="footer">
+    <div class="footer-inner">
+      <div class="footer-text">
+        <strong>جمعية غراس لتنمية الطفل</strong>
+        <span>المملكة العربية السعودية — جمعية مسجلة بالمركز الوطني لتنمية القطاع غير الربحي، ترخيص رقم: ١١٩٨</span>
+        <span>الرياض – السويدي الغربي</span>
+      </div>
+      <div class="footer-links">
+        <a href="tel:0555432555" dir="ltr">0555432555</a>
+        <a href="mailto:info@Gheras.sa" dir="ltr">info@Gheras.sa</a>
+        <a href="https://www.Gheras.sa" target="_blank" rel="noopener" dir="ltr">www.Gheras.sa</a>
+        <a href="https://x.com/GherasSA" target="_blank" rel="noopener" dir="ltr">@GherasSA</a>
+        <a href="admin.html">دخول الإدارة</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js?v=20261206h"></script>
+  <script src="kit.js?v=20261206h"></script>
+  <script src="api.js?v=20261206h"></script>
+  <script src="sign.js?v=20261206h"></script>
+  <script src="volunteer.js?v=20261206h"></script>
+  <script src="sim.js?v=20261206h"></script>
+</body>
+</html>
