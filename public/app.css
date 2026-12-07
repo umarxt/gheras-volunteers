@@ -678,3 +678,14 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .p2-check span { min-width: 0; }
 .p2-check b { display: block; font-size: 13.5px; font-weight: 600; }
 .p2-check small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+/* الإعدادات الرئيسية: شريط الأقسام */
+.set-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 20px; }
+.set-nav button { font: inherit; font-size: 14.5px; padding: 8px 16px; border: 0; border-radius: 980px; background: var(--chip); color: var(--ink-2); cursor: pointer; }
+.set-nav button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.set-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sup-sigs { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .sup-row .sup-sigs { grid-column: 1 / -1; }
+  .sup-sigs .sig-thumb { min-width: 0; flex: 1; }
+}

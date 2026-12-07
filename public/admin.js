@@ -472,7 +472,7 @@
       const out = Object.assign({}, P); ["seatsLeft", "used", "inviteLink"].forEach((k) => delete out[k]);
       if (out.geo && out.geo.lat === "") out.geo = null;
       out.roles = (out.roles || []).filter((r) => r.title || r.count || r.tasks); // دور فارغ لا يُرسل
-      const r = await call("projectSave", { project: out, template: tplFile, templateLink: link.trim() });
+      const r = await call("projectSave", { project: out, template: tplFile, templateLink: link.trim(), charterId: ($("#pCharter") || {}).value || "" });
       K.toast(r.limited ? "حُفظ النطاق وتأكيد المنتصف (باقي الحقول بعد التعميد عبر الإدارة)" : "حُفظ المشروع");
       $("#dock").hidden = true;
       (PJ.saved || ((id) => ADM.open.project(id)))(r.id);
@@ -518,6 +518,7 @@
       <div class="card"><h2 class="card-title">الميثاق</h2><div class="grid">
         <label class="toggle"><span class="t">توقيع صاحب العمل لغير السعوديين<small>غير السعودي يكتب جوال صاحب العمل، ويوصله رابط على الواتساب يوقّع منه إلكترونيا</small></span><input type="checkbox" id="pEmp" ${P.employerSig ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
         <div class="field"><span class="field-label">قالب الميثاق</span>
+          ${fld("pCharter", "ميثاق من مكتبة المواثيق", `<select class="select" id="pCharter"><option value="">— بلا (الافتراضي أو الملف المرفوع أدناه)</option>${(D.charters || []).map((c) => `<option value="${esc(c.id)}" ${P.charterId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`, "المكتبة تُدار من «الإعدادات الرئيسية ← المواثيق». رفع ملف أو رابط يلغي هذا الاختيار.")}
           <p class="hint" style="margin-bottom:6px">${P.templateName ? `القالب الحالي: <strong style="font-weight:500;color:var(--ink)">${esc(P.templateName)}</strong>` : "لا يوجد قالب خاص، يُستخدم القالب الافتراضي."}</p>
           <label class="drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span id="tplName">ارفع ملف Word (.docx) ${P.templateName ? "لاستبداله" : ""}</span><input type="file" id="pTpl" hidden accept=".docx,.doc,.odt,.rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"></label>
           ${fld("pTplLink", "أو رابط ملف Google Docs", inp("pTplLink", "", 'dir="ltr" placeholder="https://docs.google.com/document/d/..."'))}
@@ -676,7 +677,7 @@
     try {
       const link = ($("#pTplLink") || {}).value || "";
       const out = Object.assign({}, P); delete out.seatsLeft; delete out.used;
-      const r = await call("saveProgram", { program: out, template: tplFile, templateLink: link.trim() });
+      const r = await call("saveProgram", { program: out, template: tplFile, templateLink: link.trim(), charterId: ($("#pCharter") || {}).value || "" });
       await reload();
       const sp = T.splitPeriods(P);
       if (sp.over) K.toast(`حُفظ البرنامج. تنبيه: تجاوز الحد اليومي (${toAr(sp.limit)} ساعات)، فقُسّم في منصة التطوع إلى ${nPeriods(sp.n)}: ${sp.periods.map((x) => x.name).join("، ")}`, 6500);
@@ -1014,11 +1015,16 @@
     const real = document.getElementById("p2_real"); if (real) o.testRealSend = real.checked;
     return o;
   }
+  let setSec = "managers";
+  const SET_SECS = [["managers", "المدراء والمدير المالي"], ["charters", "المواثيق"], ["seals", "الأختام والتواقيع"], ["org", "بيانات الجمعية والتنبيهات"], ["ops", "التشغيل والمسير"], ["channels", "الواتساب والرموز"]];
   function viewSettings() {
     const st = D.settings || {}, wa = st.wa || {};
-    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "الإعدادات", "ختم الجمعية، والتنبيهات، وتشغيل المشاريع والمسير، ورمز الدخول")}
-      <div class="card"><h2 class="card-title">ختم الجمعية</h2><div class="img-pick"><span class="sig-thumb" id="stampBox" style="height:120px;min-width:120px">${st.stamp ? `<img src="${esc(st.stamp)}" alt="الختم" style="max-height:108px">` : st.hasStamp ? "<em>مرفوع</em>" : "<em>لم يُرفع</em>"}</span><div><label class="btn btn-line btn-sm">ارفع صورة الختم<input type="file" id="stampFile" accept="image/*" hidden></label><p class="hint" style="margin-top:8px">صورة واضحة للختم على خلفية بيضاء، ونشيل البياض تلقائيا.</p></div></div></div>
-      <div class="card"><h2 class="card-title">بريد التنبيهات</h2>${fld("alertEmail", "يوصله تنبيه عند كل تسجيل جديد، ورفع وثيقة صاحب العمل، وإعادة الإرسال بعد التعديل", inp("alertEmail", st.alertEmail, 'type="email" dir="ltr"'))}</div>
+    $("#view").innerHTML = `<div class="wrap step">${hero("لوحة الإدارة", "الإعدادات الرئيسية", "المدراء والمدير المالي، ومكتبة المواثيق، والأختام والتواقيع، وبيانات الجمعية، وتشغيل المشاريع")}
+      <nav class="set-nav" id="setNav" role="tablist" aria-label="أقسام الإعدادات">${SET_SECS.map(([k, t]) => `<button type="button" role="tab" data-sec="${k}" aria-selected="${k === setSec}">${t}</button>`).join("")}</nav>
+      <div id="setSecBody"></div>
+      <div data-static="org" hidden><div class="card"><h2 class="card-title">بريد التنبيهات</h2>${fld("alertEmail", "يوصله تنبيه عند كل تسجيل جديد، ورفع وثيقة صاحب العمل، وإعادة الإرسال بعد التعديل", inp("alertEmail", st.alertEmail, 'type="email" dir="ltr"'))}</div></div>
+      <div data-static="ops" hidden>${p2Card(st)}</div>
+      <div data-static="channels" hidden>
       <div class="card"><h2 class="card-title">رمز موظف منصة التطوع</h2><p class="hint" style="margin:-10px 0 14px">رمز مستقل يفتح تبويب «منصة التطوع» فقط، بدون العقود والاعتماد والإعدادات. ${st.hasUploader ? "الرمز مضبوط." : "لم يُضبط بعد."}</p>${fld("upCode", "الرمز الجديد", inp("upCode", "", 'type="password" autocomplete="new-password" dir="ltr"'), "٦ خانات على الأقل. اتركه فارغا لإبقاء الحالي.")}</div>
       <div class="card"><h2 class="card-title">الواتساب (Kapso)</h2><p class="hint" style="margin:-10px 0 14px">يرسل رابط توقيع صاحب العمل تلقائيا من رقم الجمعية. ${wa.ready ? '<b style="color:var(--green);font-weight:500">مفعّل</b>' : '<b style="color:var(--danger);font-weight:500">غير مفعّل</b>'}</p><div class="grid">
         <div class="grid grid-2">${fld("waPhoneId", "معرف رقم الواتساب (Phone Number ID)", inp("waPhoneId", wa.phoneNumberId, 'dir="ltr"'))}${fld("waKey", "مفتاح Kapso (API Key)", inp("waKey", "", 'type="password" autocomplete="new-password" dir="ltr" placeholder="' + (wa.hasKey ? "محفوظ، اكتب مفتاحا جديدا لاستبداله" : "") + '"'))}</div>
@@ -1027,11 +1033,20 @@
         <p class="hint">نص القالب: السلام عليكم، طلب منك {{1}} التوقيع على ميثاق التطوع في {{2}} لدى جمعية غراس لتنمية الطفل. للاطلاع والتوقيع: {{3}}</p>
         ${wa.ready ? '<div class="row-actions"><input class="input" id="waTestTo" dir="ltr" inputmode="tel" maxlength="10" placeholder="05xxxxxxxx" style="max-width:200px"><button class="btn btn-line btn-sm" type="button" id="waTest">رسالة تجربة</button></div>' : ""}
       </div></div>
-      ${p2Card(st)}
-      <div class="card"><h2 class="card-title">رمز دخول اللوحة</h2><div class="grid grid-2">${fld("nc1", "الرمز الجديد", inp("nc1", "", 'type="password" autocomplete="new-password" dir="ltr"'))}${fld("nc2", "أعد كتابته", inp("nc2", "", 'type="password" autocomplete="new-password" dir="ltr"'))}</div><p class="hint" style="margin-top:8px">اتركه فارغا إذا ما تبي تغيّره.</p></div>
-      <div class="row-actions"><button class="btn btn-primary" type="button" id="setSave">حفظ الإعدادات</button><span style="flex:1"></span><button class="btn btn-ghost" type="button" id="logout">تسجيل الخروج</button></div></div>`;
-    let stamp = "";
-    $("#stampFile").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; stamp = await T.transparentPng(f, 700); $("#stampBox").innerHTML = `<img src="${stamp}" alt="الختم" style="max-height:108px">`; };
+      <div class="card"><h2 class="card-title">رمز دخول اللوحة</h2><div class="grid grid-2">${fld("nc1", "الرمز الجديد", inp("nc1", "", 'type="password" autocomplete="new-password" dir="ltr"'))}${fld("nc2", "أعد كتابته", inp("nc2", "", 'type="password" autocomplete="new-password" dir="ltr"'))}</div><p class="hint" style="margin-top:8px">اتركه فارغا إذا ما تبي تغيّره.</p></div></div>
+      <div class="row-actions" id="setBar" style="margin-top:18px" hidden><button class="btn btn-primary" type="button" id="setSave">حفظ الإعدادات</button><span style="flex:1"></span><button class="btn btn-ghost" type="button" id="logout">تسجيل الخروج</button></div></div>`;
+    const DYN = ["managers", "charters", "seals", "org"], STAT = ["org", "ops", "channels"];
+    const showSec = (k) => {
+      setSec = k;
+      $$("#setNav [data-sec]").forEach((b) => b.setAttribute("aria-selected", b.dataset.sec === k));
+      $$("[data-static]").forEach((x) => { x.hidden = x.dataset.static !== k; });
+      $("#setBar").hidden = !STAT.includes(k);
+      const body = $("#setSecBody"); body.onclick = null; body.hidden = !DYN.includes(k);
+      if (DYN.includes(k)) ADM.settingsSections[k](body);
+    };
+    $("#setNav").onclick = (e) => { const b = e.target.closest("[data-sec]"); if (b) showSec(b.dataset.sec); };
+    showSec(setSec);
+    const stamp = "";
     $("#logout").onclick = logout;
     if ($("#waTest")) $("#waTest").onclick = async (e) => {
       const to = T.toEn($("#waTestTo").value).replace(/\D/g, "");

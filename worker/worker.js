@@ -277,7 +277,8 @@ const TABLES = {
     ['managerId', 'مدير المشروع'], ['deputyId', 'نائب مدير المشروع'], ['projStatus', 'حالة المشروع'], ['gherasProgram', 'برنامج غراس'],
     ['size', 'حجم المبادرة'], ['schedule', 'ساعات الأيام (لا تعدل)'], ['geo', 'النطاق الجغرافي (لا تعدل)'], ['midCheck', 'تأكيد منتصف الدوام'],
     ['inviteCode', 'رمز الدعوة'], ['submittedAt', 'تاريخ طلب التنفيذ'], ['projApprovedAt', 'تاريخ التعميد'], ['projApprovedBy', 'عمّده'],
-    ['returnNote', 'ملاحظة الإعادة'], ['clonedFrom', 'منسوخ من'], ['createdBy', 'أنشأه'], ['created', 'تاريخ الإنشاء']
+    ['returnNote', 'ملاحظة الإعادة'], ['clonedFrom', 'منسوخ من'], ['createdBy', 'أنشأه'], ['created', 'تاريخ الإنشاء'],
+    ['charterId', 'ميثاق من المكتبة']
   ] },
   volunteers: { name: 'المتطوعون', pk: 'nationalId', cols: PERSON_FIELDS.map(function (f) { return [f[0], f[1]]; })
     .concat([['nationalityName', 'اسم الجنسية'], ['created', 'أول تسجيل'], ['updated', 'آخر تحديث'], ['source', 'المصدر'],
@@ -290,7 +291,8 @@ const TABLES = {
   // ——— المرحلة الثانية ———
   staff: { name: 'الحسابات', pk: 'id', cols: [
     ['id', 'المعرف'], ['name', 'الاسم'], ['phone', 'الجوال'], ['email', 'البريد'], ['nationalId', 'رقم الهوية'],
-    ['roles', 'الصلاحيات'], ['title', 'الصفة'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['lastLogin', 'آخر دخول']
+    ['roles', 'الصلاحيات'], ['title', 'الصفة'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['lastLogin', 'آخر دخول'],
+    ['signatureId', 'ملف التوقيع'], ['stampId', 'ملف الختم الشخصي']
   ] },
   sessions: { name: 'الجلسات', pk: 'token', cols: [
     ['token', 'الرمز'], ['who', 'الحساب'], ['kind', 'النوع'], ['created', 'الإنشاء'], ['expires', 'الانتهاء']
@@ -361,6 +363,10 @@ const TABLES = {
   competencies: { name: 'الجدارات', pk: 'id', cols: [
     ['id', 'المعرف'], ['nationalId', 'رقم الهوية'], ['competency', 'الجدارة'], ['level', 'المستوى'], ['fileId', 'الشاهد'],
     ['verifiedBy', 'تحقق منه'], ['verifiedAt', 'تاريخ التحقق'], ['expiresAt', 'الانتهاء']
+  ] },
+  // مكتبة المواثيق (الإعدادات الرئيسية)
+  charters: { name: 'المواثيق', pk: 'id', cols: [
+    ['id', 'المعرف'], ['name', 'الاسم'], ['text', 'النص'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['createdBy', 'أنشأه']
   ] },
   // سياسة المكافآت: سقف للمبادرات الكبرى وسقف للصغرى
   policies: { name: 'سياسة المكافآت', pk: 'id', cols: [
@@ -537,17 +543,18 @@ function* sendWhatsapp(phone, params, templateName, otp) {
 // ——— البريد بهوية غراس ———
 function* mail(to, subject, title, html, button, attachments) {
   if (!to) return false;
+  const org = yield* orgInfo();
   const base = yield* siteBase();
-  const logo = base ? '<img src="' + h(base) + 'assets/logo.png" alt="غراس" width="110" style="display:block;margin:0 0 18px">' : '<div style="color:#27B5C1;margin-bottom:12px">' + CONFIG.ORG_NAME + '</div>';
+  const logo = base ? '<img src="' + h(base) + 'assets/logo.png" alt="غراس" width="110" style="display:block;margin:0 0 18px">' : '<div style="color:#27B5C1;margin-bottom:12px">' + h(org.orgName) + '</div>';
   const btn = button && button.url ? '<p style="margin:22px 0"><a href="' + h(button.url) + '" style="display:inline-block;background:#1C437D;color:#ffffff;text-decoration:none;padding:12px 26px;border-radius:999px;font-size:16px">' + h(button.text) + '</a></p>' : '';
   const htmlBody = '<div dir="rtl" style="background:#EEF1F6;padding:24px 12px;font-family:Tahoma,Arial,sans-serif">' +
     '<div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden">' +
     '<div style="height:6px;background:#27B5C1;background:linear-gradient(90deg,#27B5C1,#6CBD53)"></div>' +
     '<div style="padding:28px 28px 10px;color:#14213A;font-size:15px;line-height:1.9;text-align:right">' + logo +
     '<h1 style="font-size:22px;font-weight:normal;color:#1C437D;margin:0 0 14px">' + h(title) + '</h1>' + html + btn + '</div>' +
-    '<div style="padding:16px 28px;background:#F4F6FA;color:#6F6F6E;font-size:12px;text-align:right">' + CONFIG.ORG_NAME +
-    ' — الرياض، السويدي الغربي — 0555432555 — www.Gheras.sa</div></div></div>';
-  const m = { to: to, subject: subject, html: htmlBody, name: CONFIG.SENDER_NAME, attachments: attachments || [] };
+    '<div style="padding:16px 28px;background:#F4F6FA;color:#6F6F6E;font-size:12px;text-align:right">' + h(org.orgName) +
+    [org.address, org.phone, org.website].filter(Boolean).map(function (x) { return ' — ' + h(x); }).join('') + '</div></div></div>';
+  const m = { to: to, subject: subject, html: htmlBody, name: org.senderName, attachments: attachments || [] };
   if (isTest() && !(yield* settings()).testRealSend) {
     yield* outbox('email', to, '', subject + ' — ' + html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 900) + (button && button.url ? ' [' + button.url + ']' : ''), 'محاكاة');
     return true;
@@ -1005,6 +1012,7 @@ function* apiAdminLoad(p) {
   return {
     programs: progs.map(function (x) { const o = publicProgram(x, regs); delete o.charterText; return o; }),
     supervisors: sups.map(function (s) { return { id: s.id, name: s.name, title: s.title, hasSignature: !!s.signatureId }; }),
+    charters: (yield DB.all('charters')).filter(function (c) { return c.active !== NO; }).map(function (c) { return { id: c.id, name: c.name }; }),
     settings: { alertEmail: yield* alertEmail(), hasStamp: !!stampId, stamp: stampId ? yield* dataUrl(stampId) : '', hasUploader: !!(yield KV.get('UPLOADER_HASH')),
       wa: { phoneNumberId: w.phoneNumberId, template: w.template, lang: w.lang, url: w.url, hasKey: !!w.apiKey, ready: !!(w.apiKey && w.phoneNumberId) },
       phase2: yield* settings(), templates: Object.keys(MSG).map(function (k) { return { key: k, cat: MSG[k].cat, text: MSG[k].text.slice(0, 90) }; }), env: ENV },
@@ -1142,15 +1150,32 @@ function* apiSaveProgram(p) {
   return { id: o.id };
 }
 function* applyTemplate(o, p, name) {
-  if (p.template && p.template.b64) {
-    const bytes = Math.floor(String(p.template.b64).split(',').pop().length * 3 / 4);
-    if (bytes > CONFIG.MAX_FILE_MB * 1048576) fail('ملف القالب كبير');
-    o.templateId = yield Docs.importWord(p.template, 'قالب ميثاق - ' + name); o.templateName = p.template.name;
-  } else if (p.templateLink) {
-    const m = String(p.templateLink).match(/\/d\/([\w-]{20,})/) || String(p.templateLink).match(/^([\w-]{25,})$/);
-    if (!m) fail('رابط Google Docs غير صحيح');
-    const info = yield Docs.check(m[1]);
-    o.templateId = m[1]; o.templateName = info.name;
+  const own = !!((p.template && p.template.b64) || p.templateLink);
+  if (own) {
+    o.charterId = '';
+    if (p.template && p.template.b64) {
+      const bytes = Math.floor(String(p.template.b64).split(',').pop().length * 3 / 4);
+      if (bytes > CONFIG.MAX_FILE_MB * 1048576) fail('ملف القالب كبير');
+      o.templateId = yield Docs.importWord(p.template, 'قالب ميثاق - ' + name); o.templateName = p.template.name;
+    } else {
+      const m = String(p.templateLink).match(/\/d\/([\w-]{20,})/) || String(p.templateLink).match(/^([\w-]{25,})$/);
+      if (!m) fail('رابط Google Docs غير صحيح');
+      const info = yield Docs.check(m[1]);
+      o.templateId = m[1]; o.templateName = info.name;
+    }
+  } else if (p.charterId != null) {
+    // اختيار ميثاق من المكتبة ('' = بلا ميثاق خاص)
+    const cid = str(p.charterId, 40);
+    if (cid) {
+      const c = yield DB.get('charters', cid);
+      if (!c || c.active === NO) fail('الميثاق غير موجود في المكتبة');
+      o.charterId = c.id; o.templateId = ''; o.templateName = c.name; o.charterText = c.text;
+      return;
+    }
+    if (o.charterId) { o.charterId = ''; o.templateId = ''; o.templateName = ''; o.charterText = ''; return; }
+  } else if (o.charterId) {
+    const c = yield DB.get('charters', o.charterId);
+    if (c && c.active !== NO) { o.templateName = c.name; o.charterText = c.text; return; }
   }
   if (o.templateId) {
     try { o.charterText = yield Docs.text(o.templateId); } catch (err) { fail('تعذر قراءة القالب: تأكد أن الملف موجود ولديك صلاحية عليه'); }
@@ -1390,6 +1415,8 @@ function money(v) { const n = num(v); return n ? toAr(round2(n)) + ' ريال' :
 function costBasisText(b) { return { day: ' عن كل يوم حضور', hour: ' عن كل ساعة', month: ' شهريا', program: ' للبرنامج كاملا' }[b] || ''; }
 
 function* defaultText() {
+  const dc = yield KV.get('DEFAULT_CHARTER');
+  if (dc) { const c = yield DB.get('charters', dc); if (c && c.active !== NO && c.text) return c.text; }
   const v = yield Cache.get('default_text');
   if (v) return v;
   let t = '';
@@ -1437,7 +1464,7 @@ function programFromRow(o) {
     managerId: o.managerId || '', deputyId: o.deputyId || '', projStatus: o.projStatus || '', gherasProgram: o.gherasProgram || '',
     size: o.size || '', schedule: J(o.schedule, []), geo: J(o.geo, null), midCheck: o.midCheck === YES, inviteCode: o.inviteCode || '',
     submittedAt: o.submittedAt || '', projApprovedAt: o.projApprovedAt || '', projApprovedBy: o.projApprovedBy || '', returnNote: o.returnNote || '',
-    clonedFrom: o.clonedFrom || '', createdBy: o.createdBy || '', created: o.created || ''
+    clonedFrom: o.clonedFrom || '', createdBy: o.createdBy || '', created: o.created || '', charterId: o.charterId || ''
   };
 }
 function publicProgram(p, regs) {
@@ -2557,7 +2584,7 @@ function* apiCertificate(p) {
   const pay = yield DB.get('payees', r.nationalId);
   return { cert: { name: r.name, nationalId: maskId(r.nationalId), program: prog ? prog.name : r.programName, gherasProgram: prog ? prog.gherasProgram : '', role: r.roleTitle,
     hours: ch.total, days: ch.days, from: dates[0], to: dates[dates.length - 1], issued: today(), serial: yield* certSerial(r), code: r.code || (pay && pay.code) || '',
-    org: CONFIG.ORG_NAME } };
+    org: (yield* orgInfo()).orgName } };
 }
 function* apiCertVerify(p) {
   const s = str(p.serial, 40).toUpperCase();
@@ -3654,6 +3681,168 @@ function* seedTestData(wipe) {
   yield KV.set('SEEDED', JSON.stringify(out));
   return out;
 }
+
+// ———— core/50-main-settings.js ————
+/* الإعدادات الرئيسية: بيانات الجمعية، المدراء والمدير المالي (المعتمدون)، مكتبة المواثيق، الأختام والتواقيع.
+ * كلها للإدارة فقط. الملفات تُحفظ بنفس آلية الملفات (Files)، والأرقام والرموز لا تُعاد للواجهة. */
+
+const ORG_DEFAULT = { orgName: CONFIG.ORG_NAME, senderName: CONFIG.SENDER_NAME, address: 'الرياض – السويدي الغربي', phone: '', website: 'www.Gheras.sa', license: '١١٩٨', supportEmail: '' };
+function* orgInfo() {
+  const s = J(yield KV.get('ORG'), {}), o = Object.assign({}, ORG_DEFAULT);
+  Object.keys(o).forEach(function (k) { if (s[k] != null && String(s[k]).trim() !== '') o[k] = String(s[k]); });
+  return o;
+}
+function* apiOrgSave(p) {
+  const x = p.org || {}, o = {};
+  Object.keys(ORG_DEFAULT).forEach(function (k) { o[k] = str(x[k], k === 'address' ? 200 : 120); });
+  if (!o.orgName) fail('اكتب اسم الجمعية');
+  if (!o.senderName) fail('اكتب اسم المرسل في الرسائل');
+  if (o.supportEmail && !okEmail(o.supportEmail)) fail('بريد الدعم غير صحيح');
+  if (o.website && !/^[\w.\-\/:?=&%#]+$/.test(o.website)) fail('عنوان الموقع غير صحيح');
+  yield KV.set('ORG', JSON.stringify(o));
+  yield Cache.del('config');
+  yield* audit(p.who.name, 'تعديل بيانات الجمعية', '', o.orgName);
+  return { org: yield* orgInfo() };
+}
+
+// ——— المعتمدون: المدير التنفيذي، مدير البرامج، المدير المالي ———
+const APPROVER_ROLES = ['exec', 'programs', 'finance'];
+function* approverView(s) {
+  return { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, nationalId: s.nationalId, active: s.active !== NO,
+    lastLogin: s.lastLogin || '', signature: yield* dataUrl(s.signatureId), stamp: yield* dataUrl(s.stampId) };
+}
+function* apiApproverSave(p) {
+  const x = p.person || {}, role = String(p.role || '');
+  if (APPROVER_ROLES.indexOf(role) < 0) fail('الصفة غير معروفة');
+  let o = x.id ? yield DB.get('staff', x.id) : null;
+  if (x.id && !o) fail('الحساب غير موجود');
+  const isNew = !o;
+  const name = str(x.name, 120); if (name.split(/\s+/).length < 2) fail('اكتب الاسم كاملا');
+  const phone = digits(x.phone); if (!okPhone(phone)) fail('رقم الجوال غير صحيح، يبدأ بـ 05 ويتكون من ١٠ أرقام');
+  const email = str(x.email, 120).toLowerCase(); if (email && !okEmail(email)) fail('البريد غير صحيح');
+  const nid = digits(x.nationalId); if (nid && !okId(nid)) fail('رقم الهوية غير صحيح');
+  const dup = (yield DB.all('staff')).filter(function (s) { return s.id !== (o && o.id) && s.active !== NO && s.phone === phone; })[0];
+  if (dup) fail('الجوال مستخدم لحساب آخر: ' + dup.name);
+  o = o || Object.assign(blankRow('staff'), { id: yield* newId('u'), created: now() });
+  const roles = staffRoles(o); if (roles.indexOf(role) < 0) roles.push(role);
+  Object.assign(o, { name: name, phone: phone, email: email, nationalId: nid, roles: roles.join(','), title: str(x.title, 120) || o.title || ROLES[role], active: YES, updated: now() });
+  const img = function (v) { const b = String(v).split(',').pop(); if (b.length > 1400000) fail('الصورة كبيرة، صغّرها'); return b; };
+  if (x.signature) { const old = o.signatureId; o.signatureId = yield Files.put('signatures', 'توقيع ' + name + '.png', 'image/png', img(x.signature)); if (old) yield Files.del(old); }
+  else if (x.clearSignature && o.signatureId) { yield Files.del(o.signatureId); o.signatureId = ''; }
+  if (x.stamp) { const old = o.stampId; o.stampId = yield Files.put('signatures', 'ختم ' + name + '.png', 'image/png', img(x.stamp)); if (old) yield Files.del(old); }
+  else if (x.clearStamp && o.stampId) { yield Files.del(o.stampId); o.stampId = ''; }
+  if (isNew) yield DB.insert('staff', o); else yield DB.update('staff', o);
+  yield* audit(p.who.name, isNew ? 'إضافة ' + ROLES[role] : 'تعديل ' + ROLES[role], o.id, name);
+  return { id: o.id };
+}
+function* apiApproverRemove(p) {
+  const role = String(p.role || '');
+  if (APPROVER_ROLES.indexOf(role) < 0) fail('الصفة غير معروفة');
+  const o = yield DB.get('staff', p.id);
+  if (!o) fail('الحساب غير موجود');
+  const roles = staffRoles(o).filter(function (r) { return r !== role; });
+  o.roles = roles.join(','); o.updated = now();
+  if (!roles.length) o.active = NO;   // لا صفة له بعد الآن: يُعطَّل الحساب ولا يُحذف (يبقى في سجل العمليات)
+  yield DB.update('staff', o);
+  yield* audit(p.who.name, 'إزالة ' + ROLES[role], o.id, o.name);
+  return {};
+}
+
+// ——— مكتبة المواثيق ———
+function knownPlaceholders() {
+  const m = placeholderMap({}, { extras: [] }, {}, { name: '', title: '' }, { title: '' });
+  const set = {}; Object.keys(m).forEach(function (k) { set[k] = 1; });
+  ['توقيع_المتطوع', 'توقيع_صاحب_العمل', 'توقيع_ولي_الأمر', 'الختم', 'توقيع_المشرف'].forEach(function (k) { set[k] = 1; });
+  return set;
+}
+function charterWarnings(text) {
+  const known = knownPlaceholders(), seen = {}, out = [];
+  String(text).replace(/\{([^{}\n]{1,60})\}/g, function (_, k) { k = k.trim(); if (!known[k] && !seen[k]) { seen[k] = 1; out.push(k); } return ''; });
+  return out;
+}
+function* chartersList() {
+  const dc = (yield KV.get('DEFAULT_CHARTER')) || '', progs = yield DB.all('programs');
+  return (yield DB.all('charters')).map(function (c) {
+    return { id: c.id, name: c.name, text: c.text, active: c.active !== NO, isDefault: c.id === dc, updated: c.updated, createdBy: c.createdBy,
+      usedBy: progs.filter(function (x) { return x.charterId === c.id; }).length, unknown: charterWarnings(c.text) };
+  });
+}
+function* apiCharterSave(p) {
+  const x = p.charter || {};
+  let o = x.id ? yield DB.get('charters', x.id) : null;
+  if (x.id && !o) fail('الميثاق غير موجود');
+  const isNew = !o;
+  const name = str(x.name, 120); if (!name) fail('اكتب اسم الميثاق');
+  const text = String(x.text == null ? '' : x.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+  if (text.length < 40) fail('نص الميثاق قصير، اكتب الميثاق كاملا');
+  if (text.length > 20000) fail('نص الميثاق طويل (الحد ٢٠٠٠٠ حرف)');
+  const dupe = (yield DB.all('charters')).filter(function (c) { return c.id !== (o && o.id) && c.name === name; })[0];
+  if (dupe) fail('يوجد ميثاق بنفس الاسم');
+  o = o || Object.assign(blankRow('charters'), { id: yield* newId('c'), created: now(), createdBy: p.who.name, active: YES });
+  Object.assign(o, { name: name, text: text, updated: now() });
+  if (x.active != null) o.active = x.active ? YES : NO;
+  if (isNew) yield DB.insert('charters', o); else yield DB.update('charters', o);
+  // البرامج التي تستخدم هذا الميثاق تأخذ التعديل
+  const used = (yield DB.all('programs')).filter(function (g) { return g.charterId === o.id; });
+  used.forEach(function (g) { g.templateName = o.name; g.charterText = o.text; g.updated = now(); });
+  if (used.length) yield DB.save('programs', used);
+  if (p.makeDefault) yield KV.set('DEFAULT_CHARTER', o.id);
+  yield Cache.del('config'); yield Cache.del('default_text');
+  yield* audit(p.who.name, isNew ? 'إضافة ميثاق' : 'تعديل ميثاق', o.id, name);
+  return { id: o.id, unknown: charterWarnings(text), updatedPrograms: used.length };
+}
+function* apiCharterDefault(p) {
+  if (p.id) {
+    const c = yield DB.get('charters', p.id);
+    if (!c || c.active === NO) fail('الميثاق غير موجود أو معطّل');
+    yield KV.set('DEFAULT_CHARTER', c.id);
+  } else yield KV.set('DEFAULT_CHARTER', '');
+  yield Cache.del('config'); yield Cache.del('default_text');
+  yield* audit(p.who.name, 'تغيير الميثاق الافتراضي', p.id || '', p.id ? '' : 'الميثاق المدمج');
+  return {};
+}
+function* apiCharterRemove(p) {
+  const c = yield DB.get('charters', p.id);
+  if (!c) fail('الميثاق غير موجود');
+  const used = (yield DB.all('programs')).filter(function (g) { return g.charterId === c.id; });
+  if (used.length) fail('الميثاق مستخدم في ' + toAr(used.length) + ' برنامج أو مشروع، غيّره فيها أولا (أو عطّله بدل الحذف)');
+  if ((yield KV.get('DEFAULT_CHARTER')) === c.id) { yield KV.set('DEFAULT_CHARTER', ''); yield Cache.del('config'); yield Cache.del('default_text'); }
+  yield DB.remove('charters', c.id);
+  yield* audit(p.who.name, 'حذف ميثاق', c.id, c.name);
+  return {};
+}
+
+// ——— الصفحة كلها ———
+function* apiMainSettings(p) {
+  const staff = yield DB.all('staff'), out = [];
+  for (let i = 0; i < APPROVER_ROLES.length; i++) {
+    const role = APPROVER_ROLES[i], people = [];
+    const list = staff.filter(function (s) { return staffRoles(s).indexOf(role) >= 0; });
+    for (let j = 0; j < list.length; j++) people.push(yield* approverView(list[j]));
+    out.push({ role: role, label: ROLES[role], people: people });
+  }
+  const stampId = yield KV.get('STAMP_ID'), sups = [];
+  const sl = yield* activeSupervisors();
+  for (let i = 0; i < sl.length; i++) sups.push({ id: sl[i].id, name: sl[i].name, title: sl[i].title, signature: yield* dataUrl(sl[i].signatureId) });
+  let builtin = '';
+  try { builtin = yield Docs.text(yield Docs.defaultTemplate()); } catch (e) {}
+  return { approvers: out, org: yield* orgInfo(), orgDefault: ORG_DEFAULT, charters: yield* chartersList(), builtinCharter: builtin,
+    seals: { stamp: yield* dataUrl(stampId), supervisors: sups } };
+}
+function* apiStampClear(p) {
+  const old = yield KV.get('STAMP_ID');
+  if (old) { yield Files.del(old); yield KV.set('STAMP_ID', ''); yield* audit(p.who.name, 'حذف ختم الجمعية', '', ''); }
+  return {};
+}
+
+route('mainSettings', apiMainSettings, ['admin']);
+route('orgSave', apiOrgSave, ['admin']);
+route('approverSave', apiApproverSave, ['admin']);
+route('approverRemove', apiApproverRemove, ['admin']);
+route('charterSave', apiCharterSave, ['admin']);
+route('charterDefault', apiCharterDefault, ['admin']);
+route('charterRemove', apiCharterRemove, ['admin']);
+route('stampClear', apiStampClear, ['admin']);
 
 // ———— core/90-router.js ————
 /* الموجّه: كل عملية وصلاحيتها. المحوّل يستدعي handle(p) لكل طلب، وcronTick() للمهام المجدولة. */
