@@ -45,12 +45,12 @@
     const p = D.payroll;
     $("#view").innerHTML = `<div class="wrap step">${A.hero("اللوحة", "اللوحة", `دورة ${esc(toAr(D.cycle.title))}: من ${esc(T.fmtDate(D.cycle.start))} إلى ${esc(T.fmtDate(D.cycle.end))}`, null)}
       <div class="dash-tiles">
-        ${tile(toAr(t.presentNow), "حاضر الآن", t.todayExpected ? `من ${toAr(t.todayExpected)} متوقع اليوم` : "لا دوام الآن")}
-        ${tile(toAr(t.volunteers), "متطوع معتمد", `${toAr(t.approved)} تسجيل — ${toAr(t.registry)} في السجل`)}
-        ${tile(toAr(t.projects), "مشروع قائم", `${toAr(t.programs)} برنامج`)}
+        ${tile(toAr(t.presentNow), "حاضر الآن", t.todayExpected ? `المتوقع اليوم: ${toAr(t.todayExpected)}` : "لا دوام الآن")}
+        ${tile(toAr(t.volunteers), "متطوع معتمد", `عقود معتمدة: ${toAr(t.approved)} · في السجل: ${toAr(t.registry)}`)}
+        ${tile(toAr(t.projects), "مشروع قائم", `ضمن ${toAr(t.programs)} برنامج`)}
         ${tile(n(t.hours), "ساعة في الدورة", t.attendanceRate == null ? "" : `نسبة الحضور ${toAr(t.attendanceRate)}٪`)}
-        ${m ? tile(money(t.cost), "تكلفة الدورة التقديرية", "من الحضور المثبت والإضافات المعتمدة") : ""}
-        ${tile(toAr(t.pipeline), "طلب قيد المراحل", "")}
+        ${m ? tile(money(t.cost), "تكلفة الدورة التقديرية", "محسوبة من الحضور المثبت والإضافات المعتمدة") : ""}
+        ${tile(toAr(t.pipeline), "طلب قيد المراحل", "لم تكتمل مراحل اعتمادها بعد")}
       </div>
       <div class="grid grid-2 dash-pair">
         <div class="card"><h2 class="card-title">المنصة الوطنية</h2>${platformBar(pl, plTotal)}</div>
