@@ -689,3 +689,15 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
   .sup-row .sup-sigs { grid-column: 1 / -1; }
   .sup-sigs .sig-thumb { min-width: 0; flex: 1; }
 }
+
+/* شريط تنسيق الميثاق */
+.fmt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; margin-bottom: 8px; background: var(--chip); border-radius: 14px; }
+.fmt-bar button, .fmt-bar select { font: inherit; font-size: 14px; min-width: 34px; height: 34px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--surface); color: var(--ink); cursor: pointer; box-shadow: var(--raise); }
+.fmt-bar button:hover { background: var(--paper); }
+.fmt-bar button:focus-visible, .fmt-bar select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fmt-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.fmt-colors { display: inline-flex; gap: 4px; }
+.fmt-colors button { min-width: 24px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.7), 0 0 0 1px rgba(0,0,0,.15); }
+.fmt-sep { width: 1px; height: 22px; background: rgba(0,0,0,.15); margin: 0 2px; }
+.fmt-prev { background: #fff; color: #14213A; border-radius: 12px; padding: 14px 16px; font-size: 17px; line-height: 1.9; max-height: 260px; overflow: auto; box-shadow: var(--inset); }
+.fmt-prev mark { background: rgba(39,181,193,.18); color: inherit; border-radius: 4px; padding: 0 3px; }

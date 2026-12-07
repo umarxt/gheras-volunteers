@@ -36,12 +36,16 @@ export function shape(text) {
   return String.fromCodePoint.apply(null, out);
 }
 
-// سطر منطقي مشكَّل → ترتيب العرض (من اليسار لليمين) ليُرسم بلا خوارزمية إضافية
-export function visual(line) {
+// سطر منطقي مشكَّل → حروف بترتيب العرض (من اليسار لليمين)، كل حرف معه فهرسه الأصلي ليُعرف تنسيقه
+export function visualChars(line) {
   const levels = bidi.getEmbeddingLevels(line, 'rtl');
-  const chars = Array.from(line), seg = bidi.getReorderSegments(line, levels);
+  const chars = Array.from(line), idx = chars.map(function (_, i) { return i; }), seg = bidi.getReorderSegments(line, levels);
   // الأقواس وأمثالها تُقلب أولا في مواضعها المنطقية ثم يُعاد الترتيب (الفهرسان متطابقان: النص كله في BMP)
   bidi.getMirroredCharactersMap(line, levels.levels, 0, line.length - 1).forEach(function (v, i) { chars[i] = v; });
-  seg.forEach(function (s) { const a = chars.slice(s[0], s[1] + 1).reverse(); for (let k = 0; k < a.length; k++) chars[s[0] + k] = a[k]; });
-  return chars.join('');
+  seg.forEach(function (s) {
+    const a = chars.slice(s[0], s[1] + 1).reverse(), b = idx.slice(s[0], s[1] + 1).reverse();
+    for (let k = 0; k < a.length; k++) { chars[s[0] + k] = a[k]; idx[s[0] + k] = b[k]; }
+  });
+  return chars.map(function (c, k) { return { c: c, i: idx[k] }; });
 }
+export function visual(line) { return visualChars(line).map(function (x) { return x.c; }).join(''); }

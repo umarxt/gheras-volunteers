@@ -78,6 +78,38 @@
       else if (df) { try { await call("charterDefault", { id: df.dataset.chDef }); K.toast("تغيّر الميثاق الافتراضي"); charters(el); } catch (x) { K.toast(x.message); } }
     };
   }
+  const COLORS = [["كحلي (الأساسي)", "#14213A"], ["أزرق غراس", "#1C437D"], ["تركوازي", "#27B5C1"], ["أخضر", "#6CBD53"], ["أحمر", "#C0392B"], ["رمادي", "#6F6F6E"]];
+  const AL = { right: '<svg viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg>', center: '<svg viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg>', left: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg>', justify: '<svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>' };
+  // نفس وسوم الخادم (worker/pdf.js) لعرض معاينة سريعة
+  function fmtHtml(text) {
+    const re = /\[(\/?)(b|u|size|color|center|left|right|justify)(?:=([^\]]*))?\]/g;
+    return String(text).split("\n").map((p) => {
+      let align = "", b = 0, u = 0; const sizes = [], colors = [], out = []; let last = 0, m;
+      const push = (t) => { if (!t) return; const st = [b > 0 ? "font-weight:700" : "", u > 0 ? "text-decoration:underline" : "", sizes.length && sizes[sizes.length - 1] ? `font-size:${sizes[sizes.length - 1] * 1.333}px` : "", colors.length && colors[colors.length - 1] ? `color:${colors[colors.length - 1]}` : ""].filter(Boolean).join(";"); out.push(`<span style="${st}">${esc(t).replace(/\{([^{}]{1,60})\}/g, '<mark>{$1}</mark>')}</span>`); };
+      while ((m = re.exec(p))) {
+        push(p.slice(last, m.index)); last = re.lastIndex;
+        const close = m[1] === "/", tag = m[2], v = m[3];
+        if (["center", "left", "right", "justify"].includes(tag)) { if (!close) align = tag; }
+        else if (tag === "b") b += close ? -1 : 1; else if (tag === "u") u += close ? -1 : 1;
+        else if (tag === "size") { if (close) sizes.pop(); else { const n = Number(String(v).replace(/[^\d.]/g, "")); sizes.push(n >= 7 && n <= 40 ? n : 0); } }
+        else if (tag === "color") { if (close) colors.pop(); else colors.push(/^#[0-9a-f]{6}$/i.test(String(v).trim()) ? String(v).trim() : null); }
+      }
+      push(p.slice(last));
+      return `<div style="text-align:${align === "justify" ? "justify" : align || "right"};min-height:1.4em">${out.join("") || "&nbsp;"}</div>`;
+    }).join("");
+  }
+  // يلفّ المحدد بوسم، أو يضع الوسم والمؤشر بينهما
+  function wrapSel(ta, open, close) {
+    const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+    ta.value = v.slice(0, a) + open + v.slice(a, b) + close + v.slice(b);
+    ta.focus(); if (a === b) ta.selectionStart = ta.selectionEnd = a + open.length; else { ta.selectionStart = a; ta.selectionEnd = b + open.length + close.length; }
+  }
+  // المحاذاة للأسطر المحددة: تبدّل أي محاذاة سابقة
+  function alignLines(ta, al) {
+    const v = ta.value, a = v.lastIndexOf("\n", ta.selectionStart - 1) + 1; let e = v.indexOf("\n", ta.selectionEnd); if (e < 0) e = v.length;
+    const seg = v.slice(a, e).split("\n").map((l) => { const t = l.replace(/\[(center|left|right|justify)\]/g, ""); return t.trim() ? (al === "right" ? "" : `[${al}]`) + t : t; }).join("\n");
+    ta.value = v.slice(0, a) + seg + v.slice(e); ta.focus(); ta.selectionStart = a; ta.selectionEnd = a + seg.length;
+  }
   const SYSTEM_KEYS = () => new Set(T.PLACEHOLDERS.flatMap(([, ks]) => ks));
   const tokensOf = (txt) => { const seen = [], re = /\{([^{}\n]{1,60})\}/g; let m; while ((m = re.exec(txt))) { const k = m[1].trim(); if (!seen.includes(k)) seen.push(k); } return seen; };
   function charterForm(c) {
@@ -87,7 +119,18 @@
     ADM.modal(isNew ? "ميثاق جديد" : "تعديل: " + c.name, `<div class="grid">
       ${starters.length ? f("chStart", "ابدأ من قالب جاهز", `<select class="select" id="chStart"><option value="">— ميثاق فارغ</option>${starters.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("")}</select>`, "يملأ النص تحت، وتعدّله كما تريد.") : ""}
       ${f("chName", "اسم الميثاق", ADM.inp("chName", c && c.name, 'placeholder="مثال: ميثاق المخيمات"'))}
-      ${f("chText", "نص الميثاق", `<textarea class="input" id="chText" rows="10" style="min-height:200px;line-height:1.9">${esc(c && c.text || "")}</textarea>`, "اكتب النص كاملا. أي كلمة بين أقواس { } مكانٌ يتغير: بيانات المتطوع والبرنامج يملؤها النظام وقت الإصدار، وغيرها (مثل {المبلغ}) تكتب قيمتها في الخانات التالية.")}
+      <div class="field"><label for="chText">نص الميثاق</label>
+        <div class="fmt-bar" id="fmtBar" role="toolbar" aria-label="تنسيق النص">
+          <button type="button" data-fmt="b" title="عريض"><b>B</b></button><button type="button" data-fmt="u" title="تسطير"><u>U</u></button>
+          <select id="fmtSize" aria-label="حجم الخط"><option value="">الحجم</option><option value="10">صغير جدا ١٠</option><option value="11">صغير ١١</option><option value="13">عادي ١٣</option><option value="16">كبير ١٦</option><option value="20">كبير جدا ٢٠</option><option value="26">عنوان ٢٦</option></select>
+          <span class="fmt-colors" role="group" aria-label="لون الخط">${COLORS.map(([n, h]) => `<button type="button" data-color="${h}" title="${n}" style="--c:${h}"></button>`).join("")}</span>
+          <span class="fmt-sep"></span>
+          <button type="button" data-align="right" title="محاذاة لليمين">${AL.right}</button><button type="button" data-align="center" title="توسيط">${AL.center}</button><button type="button" data-align="left" title="محاذاة لليسار">${AL.left}</button><button type="button" data-align="justify" title="ضبط الهوامش">${AL.justify}</button>
+          <span class="fmt-sep"></span><button type="button" data-fmt="clear" title="مسح التنسيق">مسح</button>
+        </div>
+        <textarea class="input" id="chText" rows="10" style="min-height:200px;line-height:1.9">${esc(c && c.text || "")}</textarea>
+        <p class="hint">حدّد النص ثم اضغط الأداة. الخط ثابت (خط غراس DIN Next Arabic) ليبقى الميثاق بهوية الجمعية. أي كلمة بين أقواس { } مكانٌ يتغير: بيانات المتطوع والبرنامج يملؤها النظام وقت الإصدار، وغيرها (مثل {المبلغ}) تكتب قيمتها في الخانات التالية.</p></div>
+      <div class="field"><span class="field-label">معاينة سريعة</span><div class="fmt-prev" id="fmtPrev"></div><p class="hint">للتقريب فقط، والشكل النهائي بزر «معاينة PDF».</p></div>
       <div id="chVars"></div>
       <details><summary class="field-label" style="cursor:pointer">أماكن جاهزة للإدراج (اضغط لإدراجها في النص)</summary><div style="margin-top:10px">${groups.map(([g, ks]) => `<div class="ph-group"><h5>${g}</h5><div class="chips">${ks.map((k) => `<button type="button" class="ph ${T.IMAGE_KEYS.includes(k) ? "img" : ""}" data-ins="${esc(k)}">{${esc(k)}}</button>`).join("")}</div></div>`).join("")}</div></details>
       ${isNew ? `<label class="toggle"><span class="t">اجعله الميثاق الافتراضي<small>يُستخدم للبرامج التي لا تحدد ميثاقا</small></span><input type="checkbox" id="chDef"><span class="sw" aria-hidden="true"></span></label>`
@@ -101,7 +144,22 @@
     };
     const collectVals = () => document.querySelectorAll("#chVars [data-var]").forEach((i) => { vals[i.dataset.var] = i.value; });
     drawVars();
-    $("#chText").addEventListener("input", () => { clearTimeout(drawVars.t); drawVars.t = setTimeout(drawVars, 400); });
+    const prev = () => { $("#fmtPrev").innerHTML = fmtHtml($("#chText").value); };
+    prev();
+    $("#chText").addEventListener("input", () => { prev(); clearTimeout(drawVars.t); drawVars.t = setTimeout(drawVars, 400); });
+    $("#fmtBar").addEventListener("click", (e) => {
+      const ta = $("#chText"), bt = e.target.closest("button"); if (!bt) return;
+      if (bt.dataset.fmt === "b") wrapSel(ta, "[b]", "[/b]");
+      else if (bt.dataset.fmt === "u") wrapSel(ta, "[u]", "[/u]");
+      else if (bt.dataset.fmt === "clear") {
+        const a = ta.selectionStart, b = ta.selectionEnd, all = a === b, v = ta.value, strip = (t) => t.replace(/\[\/?(b|u|size|color|center|left|right|justify)(=[^\]]*)?\]/g, "");
+        ta.value = all ? strip(v) : v.slice(0, a) + strip(v.slice(a, b)) + v.slice(b);
+      } else if (bt.dataset.color) wrapSel(ta, `[color=${bt.dataset.color}]`, "[/color]");
+      else if (bt.dataset.align) alignLines(ta, bt.dataset.align);
+      else return;
+      prev(); drawVars();
+    });
+    $("#fmtSize").onchange = (e) => { if (e.target.value) { wrapSel($("#chText"), `[size=${e.target.value}]`, "[/size]"); e.target.value = ""; prev(); } };
     if ($("#chStart")) $("#chStart").onchange = (e) => { const x = starters[e.target.value]; if (!x) return; $("#chText").value = x.text; if (!$("#chName").value.trim()) $("#chName").value = x.name; Object.assign(vals, x.vars || {}); drawVars(); };
     $("#modalBody").onclick = (e) => {
       const b = e.target.closest("[data-ins]"); if (!b) return;
