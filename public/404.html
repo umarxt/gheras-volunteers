@@ -56,19 +56,49 @@
     .sap:focus { outline: none; }
     .fall { position: fixed; width: 14px; height: 14px; border-radius: 2px 12px 2px 12px; pointer-events: none; z-index: 5; animation: fall 1.4s ease-in forwards; }
     @keyframes fall { to { transform: translate(var(--dx), 160px) rotate(var(--r)); opacity: 0; } }
+
+    /* أوراق تتساقط بهدوء في الخلفية */
+    .leaves { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+    .leaves i { position: absolute; top: -40px; width: var(--s, 14px); height: var(--s, 14px); border-radius: 2px 14px 2px 14px; background: var(--c); opacity: .55; animation: drop var(--d, 14s) linear var(--w, 0s) infinite; }
+    :root[data-theme="dark"] .leaves i { opacity: .35; }
+    @keyframes drop { 0% { transform: translate3d(0, -40px, 0) rotate(0deg); } 25% { transform: translate3d(28px, 25vh, 0) rotate(90deg); } 50% { transform: translate3d(-18px, 50vh, 0) rotate(180deg); } 75% { transform: translate3d(24px, 75vh, 0) rotate(270deg); } 100% { transform: translate3d(0, 110vh, 0) rotate(360deg); } }
+    .card { z-index: 1; overflow: hidden; }
+    /* لمعة زجاجية تعبر البطاقة عند الدخول */
+    .card::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 40%; transform: rotate(18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: shine 1.4s cubic-bezier(.4,0,.2,1) .9s both; pointer-events: none; }
+    :root[data-theme="dark"] .card::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); }
+    @keyframes shine { from { left: -60%; } to { left: 130%; } }
+    /* الأرقام تطفو بلطف بعد دخولها */
+    .num span { animation: rise .6s var(--spring) both, bob 4.5s ease-in-out 1s infinite; }
+    .num span:last-child { animation: rise .6s var(--spring) .3s both, bob 4.5s ease-in-out 1.6s infinite; }
+    .num span:first-child { animation: rise .6s var(--spring) .15s both, bob 4.5s ease-in-out 1.2s infinite; }
+    @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+    /* الشتلة تتنفس بعد نموها */
+    .sap .breathe { transform-origin: 42px 96px; animation: breathe 5s ease-in-out 2s infinite; }
+    @keyframes breathe { 0%, 100% { transform: rotate(-1.5deg) scale(1); } 50% { transform: rotate(1.5deg) scale(1.03); } }
+    /* موجة في التربة عند الضغط */
+    .ring { position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid var(--lime); pointer-events: none; z-index: 5; animation: ring .8s ease-out forwards; }
+    @keyframes ring { to { transform: scale(9); opacity: 0; } }
+    /* ورقة جديدة تنمو مع كل ضغطة (حتى ٣) */
+    .sap .extra { transform-box: fill-box; transform-origin: 0% 100%; animation: pop .5s var(--spring) both; }
+    /* سهم الزر يتحرك بلطف يدعو للضغط */
+    .btn svg { animation: nudge 2.4s ease-in-out 2s infinite; }
+    .btn:hover svg { animation: none; }
+    @keyframes nudge { 0%, 70%, 100% { transform: translateX(0); } 80% { transform: translateX(-5px); } 90% { transform: translateX(0); } }
+    .blob { transition: translate .9s cubic-bezier(.2,.8,.2,1); }
+    @media (prefers-reduced-motion: reduce) { .leaves { display: none; } .card::after { display: none; } }
     @media (max-width: 480px) { .num { font-size: 80px; height: 94px; } .sap { width: 70px; height: 90px; } .card { padding: 32px 22px 28px; } }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } .sap .stem { stroke-dashoffset: 0; } .sap .leaf { transform: scale(1); } }
   </style>
 </head>
 <body>
-  <i class="blob b1" aria-hidden="true"></i><i class="blob b2" aria-hidden="true"></i>
+  <i class="blob b1" aria-hidden="true"></i><i class="blob b2" aria-hidden="true"></i><div class="leaves" id="leaves" aria-hidden="true"></div>
   <main class="card" id="card">
     <img class="logo c" src="/assets/logo.png" alt="جمعية غراس"><img class="logo w" src="/assets/logo-white.png" alt="" aria-hidden="true">
     <div class="num" aria-label="خطأ ٤٠٤">
       <span aria-hidden="true">٤</span>
       <svg class="sap" id="sap" viewBox="0 0 84 104" role="img" aria-label="شتلة صغيرة، اضغط عليها" tabindex="0">
         <path class="soil" d="M14 96h56"/>
-        <g class="sway" id="sway"><path class="stem" d="M42 96V52"/><path class="leaf l1" d="M42 66c-4-12-14-17-26-15 2 11 11 18 26 15Z"/><path class="leaf l2" d="M42 54c3-14 13-20 26-18-2 12-11 20-26 18Z"/></g>
+        <g class="sway" id="sway"><g class="breathe" id="breathe"><path class="stem" d="M42 96V52"/><path class="leaf l1" d="M42 66c-4-12-14-17-26-15 2 11 11 18 26 15Z"/><path class="leaf l2" d="M42 54c3-14 13-20 26-18-2 12-11 20-26 18Z"/></g></g>
       </svg>
       <span aria-hidden="true">٤</span>
     </div>
@@ -93,7 +123,19 @@
         for (var i = 0; i < 7; i++) { var d = document.createElement("i"); d.className = "fall"; d.style.left = r.left + r.width / 2 + (Math.random() - .5) * 30 + "px"; d.style.top = r.top + 30 + "px"; d.style.background = cols[i % 3]; d.style.setProperty("--dx", (Math.random() - .5) * 160 + "px"); d.style.setProperty("--r", (Math.random() - .5) * 540 + "deg"); document.body.appendChild(d); setTimeout(function (n) { n.parentNode && n.parentNode.removeChild(n); }, 1500, d); }
         sap.classList.remove("hit"); void sap.getBoundingClientRect(); sap.classList.add("hit");
       }
-      sap.addEventListener("click", burst);
+      // أوراق الخلفية
+      if (!calm) { var lv = document.getElementById("leaves"), cl = ["#27B5C1", "#6CBD53", "#A9CF45"];
+        for (var k = 0; k < 12; k++) { var f = document.createElement("i"); f.style.left = (k * 8.3 + Math.random() * 6) + "%"; f.style.setProperty("--c", cl[k % 3]); f.style.setProperty("--s", (9 + Math.random() * 9).toFixed(0) + "px"); f.style.setProperty("--d", (11 + Math.random() * 9).toFixed(1) + "s"); f.style.setProperty("--w", (-Math.random() * 18).toFixed(1) + "s"); lv.appendChild(f); } }
+      // الخلفية الملونة تتبع المؤشر بلطف
+      var b1 = document.querySelector(".b1"), b2 = document.querySelector(".b2");
+      if (!calm) addEventListener("pointermove", function (e) { var x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5; b1.style.translate = (x * 60).toFixed(0) + "px " + (y * 40).toFixed(0) + "px"; b2.style.translate = (-x * 50).toFixed(0) + "px " + (-y * 36).toFixed(0) + "px"; });
+      // ورقة جديدة مع كل ضغطة + موجة
+      var grown = 0, spots = [["M42 76c-5-9-13-12-22-10 2 8 10 13 22 10Z", "#A9CF45"], ["M42 82c4-9 12-12 21-10-2 8-9 13-21 10Z", "#27B5C1"], ["M42 46c-3-8-9-11-16-10 1 7 7 11 16 10Z", "#6CBD53"]];
+      function grow() {
+        if (calm) return; var r = sap.getBoundingClientRect(), o = document.createElement("i"); o.className = "ring"; o.style.left = r.left + r.width / 2 + "px"; o.style.top = r.bottom - 8 + "px"; document.body.appendChild(o); setTimeout(function () { o.remove(); }, 850);
+        if (grown < spots.length) { var p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", spots[grown][0]); p.setAttribute("fill", spots[grown][1]); p.setAttribute("class", "extra"); document.getElementById("breathe").appendChild(p); grown++; }
+      }
+      sap.addEventListener("click", burst); sap.addEventListener("click", grow);
       sap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); burst(); } });
     })();
   </script>
