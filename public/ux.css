@@ -186,3 +186,43 @@ body.scrolled .topbar-logo { transform: scale(.88); transform-origin: right cent
 @keyframes ringSeal { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .ux-ring circle { animation: none; stroke-dashoffset: 0; } .btn-danger { transition-duration: .01ms; } }
 .btn-danger.morph:disabled, .btn-danger.is-busy:disabled { opacity: 1; }
+
+/* ═══ الزجاج: ألوان نهارية وليلية صحيحة، والكبسولة تنبثق من الوسط ═══ */
+:root { --glass: rgba(255,255,255,.62); --glass-line: rgba(255,255,255,.75); --lens: rgba(255,255,255,.92); --hl: rgba(255,255,255,.7); --glass-shadow: 0 24px 60px rgba(28,67,125,.14), 0 2px 8px rgba(28,67,125,.06); --pill: linear-gradient(135deg, #1C437D, #153461); --spring: cubic-bezier(.34,1.35,.5,1); }
+:root[data-theme="dark"] { --glass: rgba(22,36,62,.52); --glass-line: rgba(255,255,255,.09); --lens: rgba(255,255,255,.09); --hl: rgba(255,255,255,.07); --glass-shadow: 0 24px 60px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25); --pill: linear-gradient(135deg, #2D63B0, #1E4A8A); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass: rgba(22,36,62,.52); --glass-line: rgba(255,255,255,.09); --lens: rgba(255,255,255,.09); --hl: rgba(255,255,255,.07); --glass-shadow: 0 24px 60px rgba(0,0,0,.45), 0 2px 8px rgba(0,0,0,.25); --pill: linear-gradient(135deg, #2D63B0, #1E4A8A); } }
+.side { background: var(--glass) !important; border-color: var(--glass-line) !important; box-shadow: var(--glass-shadow), inset 0 1px 0 var(--hl) !important; }
+.side-search, .side-me { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; border-color: var(--glass-line) !important; }
+.side-search:focus-within { background: color-mix(in srgb, var(--ink) 9%, transparent) !important; }
+.side-list > .ux-lens { background: var(--lens); box-shadow: inset 0 0 0 1px var(--glass-line); }
+.side-kid[aria-current] { background: var(--lens); box-shadow: inset 0 0 0 1px var(--glass-line); }
+.side-kid:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+/* الكبسولة: تنبثق من وسط العنصر دون انزلاق */
+.side-list > .ux-ind { background: var(--pill); transform: translateY(var(--y, 0)); transition: none; animation: indPop 380ms var(--spring) backwards; }
+@keyframes indPop { from { opacity: 0; transform: translateY(var(--y, 0)) scale(.6); } }
+@keyframes icPop { from { transform: scale(.4); opacity: 0; } }
+.side-item[aria-current="page"] .si-ic, .bot-item[aria-current="page"] .si-ic { animation: icPop 420ms 60ms var(--spring) backwards; }
+@media (max-width: 860px) {
+  .botnav { background: var(--glass) !important; border-color: var(--glass-line) !important; box-shadow: var(--glass-shadow), inset 0 1px 0 var(--hl) !important; }
+  .botnav > .ux-ind { background: var(--pill); transform: translateX(var(--x, 0)); transition: none; animation: indPopX 380ms var(--spring) backwards; }
+  @keyframes indPopX { from { opacity: 0; transform: translateX(var(--x, 0)) scale(.6); } }
+}
+:root[data-theme="dark"] .bot-item, :root[data-theme="dark"] .side-item { color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .side-list > .ux-ind, .botnav > .ux-ind, .si-ic { animation: none !important; } }
+
+/* ═══ تعميم الزجاج على باقي الواجهات ═══ */
+body::after { content: ""; position: fixed; z-index: -1; inset-block: 0; inset-inline-start: 0; width: min(560px, 90vw); pointer-events: none; background: radial-gradient(360px 300px at 60% 14%, rgba(39,181,193,.18), transparent 70%), radial-gradient(320px 280px at 40% 72%, rgba(169,207,69,.18), transparent 70%); filter: blur(30px); }
+body:not(.stage-mode)::after { inset-inline-end: 0; inset-inline-start: auto; }
+:root[data-theme="dark"] body::after { opacity: .55; }
+.card, .modal-box, .topbar, .dock, .stat, .reg-row, .dash-tile, .sup-row, .set-nav button, .filters .input, .filters .select { background-color: var(--glass); backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5); border: 1px solid var(--glass-line); }
+.card, .modal-box { box-shadow: var(--glass-shadow), inset 0 1px 0 var(--hl); }
+.modal-box { background-color: color-mix(in srgb, var(--surface) 88%, transparent); }
+.modal-head { background: transparent; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.topbar { background-color: color-mix(in srgb, var(--surface) 70%, transparent); border-inline: 0; border-top: 0; }
+.dock { background-color: color-mix(in srgb, var(--surface) 78%, transparent); }
+.stat, .reg-row, .dash-tile, .sup-row { box-shadow: 0 6px 18px rgba(28,67,125,.08), inset 0 1px 0 var(--hl); }
+.stat[aria-pressed="true"] { border-color: var(--c, var(--accent)); }
+.set-nav button[aria-selected="true"] { background-color: var(--pill); }
+.ux-toast { background: color-mix(in srgb, var(--surface) 78%, transparent) !important; }
+.ux-dialog > div { background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); border: 1px solid var(--glass-line); }
+@supports not (backdrop-filter: blur(1px)) { .card, .modal-box, .topbar, .dock, .stat, .reg-row, .dash-tile, .sup-row { background-color: var(--surface); } .side, .botnav { background: var(--surface) !important; } }

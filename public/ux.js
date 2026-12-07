@@ -321,20 +321,14 @@
       if (cur) {
         var lens = document.createElement("i"); lens.className = "ux-lens"; lens.setAttribute("aria-hidden", "true");
         var ind = mkInd(); list.insertBefore(ind, list.firstChild); list.insertBefore(lens, ind);
-        var top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop); ind.style.height = cur.offsetHeight + "px";
-        if (lastIndTop == null || reduced()) ind.style.transform = "translateY(" + top + "px)";
-        else { ind.style.transform = "translateY(" + lastIndTop + "px)"; void ind.offsetWidth; requestAnimationFrame(function () { ind.style.transform = "translateY(" + top + "px)"; }); }
-        lastIndTop = top;
+        var top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop); ind.style.height = cur.offsetHeight + "px"; ind.style.setProperty("--y", top + "px");
       }
     }
     if (bar && getComputedStyle(bar).display !== "none") {
       var c2 = $(".bot-item[aria-current='page'], .bot-item.is-on", bar);
       if (c2) {
         var i2 = mkInd(); bar.insertBefore(i2, bar.firstChild);
-        var dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right); i2.style.width = c2.offsetWidth + "px";
-        if (lastIndX == null || reduced()) i2.style.transform = "translateX(" + dx + "px)";
-        else { i2.style.transform = "translateX(" + lastIndX + "px)"; void i2.offsetWidth; requestAnimationFrame(function () { i2.style.transform = "translateX(" + dx + "px)"; }); }
-        lastIndX = dx;
+        var dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right); i2.style.width = c2.offsetWidth + "px"; i2.style.setProperty("--x", dx + "px");
       }
     }
   }
