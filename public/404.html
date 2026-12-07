@@ -2,29 +2,100 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#EEF1F6">
   <title>الصفحة غير موجودة — تطوع غراس</title>
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
-  <link rel="stylesheet" href="/kit.css">
+  <script>try { var t = localStorage.getItem("gheras-theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
   <style>
-    .nf { min-height: 100svh; display: grid; place-items: center; padding: 24px; text-align: center; }
-    .nf > div { max-width: 460px; }
-    .nf img { height: 38px; margin-bottom: 28px; }
-    .nf .code { font-size: 84px; line-height: 1.1; font-weight: 600; color: var(--accent); }
-    .nf h1 { font-size: 28px; font-weight: 500; margin: 8px 0 10px; }
-    .nf p { color: var(--muted); margin: 0 0 26px; font-size: 17px; }
-    .nf a { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 26px; border-radius: 980px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-size: 17px; transition: transform 100ms; }
-    .nf a:active { transform: scale(.97); } .nf a:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+    @font-face { font-family: "Gheras"; src: url("/assets/fonts/din-next-arabic.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+    :root { --navy: #1C437D; --teal: #27B5C1; --green: #6CBD53; --lime: #A9CF45; --bg: #EEF1F6; --ink: #14213A; --muted: #5F6672; --glass: rgba(255,255,255,.62); --line: rgba(255,255,255,.8); --shadow: 0 24px 60px rgba(28,67,125,.16); --spring: cubic-bezier(.34,1.35,.5,1); color-scheme: light; }
+    :root[data-theme="dark"] { --bg: #0B1424; --ink: #EEF2F8; --muted: #9AA5B8; --glass: rgba(22,36,62,.55); --line: rgba(255,255,255,.09); --shadow: 0 24px 60px rgba(0,0,0,.5); color-scheme: dark; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0B1424; --ink: #EEF2F8; --muted: #9AA5B8; --glass: rgba(22,36,62,.55); --line: rgba(255,255,255,.09); --shadow: 0 24px 60px rgba(0,0,0,.5); color-scheme: dark; } }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body { font-family: Gheras, Tahoma, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; overflow: hidden; display: grid; place-items: center; padding: 20px; }
+    .blob { position: fixed; border-radius: 50%; filter: blur(70px); opacity: .55; pointer-events: none; animation: drift 14s ease-in-out infinite alternate; }
+    .b1 { width: 420px; height: 420px; background: var(--teal); inset-block-start: -120px; inset-inline-start: -80px; }
+    .b2 { width: 380px; height: 380px; background: var(--lime); inset-block-end: -120px; inset-inline-end: -60px; animation-delay: -6s; }
+    :root[data-theme="dark"] .blob { opacity: .28; }
+    @keyframes drift { to { transform: translate(40px, 30px) scale(1.1); } }
+    .card { position: relative; width: min(500px, 100%); padding: 38px 30px 34px; text-align: center; border-radius: 32px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.35); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out; animation: enter .7s var(--spring) both; }
+    @keyframes enter { from { opacity: 0; transform: translateY(26px) scale(.96); } }
+    .logo { display: block; height: 36px; width: auto; margin: 0 auto 22px; }
+    .logo.w { display: none; }
+    :root[data-theme="dark"] .logo.c { display: none; } :root[data-theme="dark"] .logo.w { display: block; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .logo.c { display: none; } :root:not([data-theme="light"]) .logo.w { display: block; } }
+    .num { display: flex; align-items: flex-end; justify-content: center; gap: 4px; direction: ltr; font-size: 96px; line-height: 1; font-weight: 700; color: var(--navy); height: 110px; }
+    :root[data-theme="dark"] .num { color: #6EA3EC; }
+    .num span { display: inline-block; animation: rise .6s var(--spring) both; }
+    .num span:first-child { animation-delay: .15s; } .num span:last-child { animation-delay: .3s; }
+    @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+    .sap { width: 84px; height: 104px; cursor: pointer; overflow: visible; -webkit-tap-highlight-color: transparent; }
+    .sap .soil { fill: none; stroke: var(--lime); stroke-width: 4; stroke-linecap: round; }
+    .sap .stem { fill: none; stroke: #267C5B; stroke-width: 4.5; stroke-linecap: round; stroke-dasharray: 52; stroke-dashoffset: 52; animation: grow .9s .5s ease-out forwards; }
+    .sap .l1 { fill: var(--teal); } .sap .l2 { fill: var(--green); }
+    .sap .leaf { transform-box: fill-box; transform-origin: 50% 100%; transform: scale(0); animation: pop .5s var(--spring) forwards; }
+    .sap .l1 { animation-delay: 1.2s; } .sap .l2 { animation-delay: 1.4s; }
+    .sap .sway { transform-origin: 42px 92px; transform: rotate(var(--sw, 0deg)); transition: transform .5s var(--spring); }
+    .sap:hover .sway, .sap:focus-visible .sway { animation: wobble 1.2s ease-in-out infinite; }
+    .sap.hit .leaf { animation: pop .4s var(--spring); }
+    @keyframes grow { to { stroke-dashoffset: 0; } }
+    @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+    @keyframes wobble { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+    h1 { font-size: 28px; font-weight: 600; margin: 14px 0 6px; animation: fade .6s .5s both; }
+    p { color: var(--muted); font-size: 17px; max-width: 34ch; margin-inline: auto; animation: fade .6s .65s both; text-wrap: balance; }
+    @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+    .btn { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; min-height: 50px; padding: 0 28px; border-radius: 999px; background: linear-gradient(135deg, #1C437D, #153461); color: #fff; font: inherit; font-size: 17px; text-decoration: none; box-shadow: 0 10px 24px rgba(28,67,125,.35); transition: transform .12s, box-shadow .2s, gap .25s var(--spring); animation: fade .6s .8s both; }
+    :root[data-theme="dark"] .btn { background: linear-gradient(135deg, #2D63B0, #1E4A8A); }
+    .btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--spring); }
+    .btn:hover { gap: 16px; box-shadow: 0 14px 30px rgba(28,67,125,.45); } .btn:hover svg { transform: translateX(-4px); }
+    .btn:active { transform: scale(.97); }
+    :focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; border-radius: 14px; }
+    .sap:focus { outline: none; }
+    .fall { position: fixed; width: 14px; height: 14px; border-radius: 2px 12px 2px 12px; pointer-events: none; z-index: 5; animation: fall 1.4s ease-in forwards; }
+    @keyframes fall { to { transform: translate(var(--dx), 160px) rotate(var(--r)); opacity: 0; } }
+    @media (max-width: 480px) { .num { font-size: 80px; height: 94px; } .sap { width: 70px; height: 90px; } .card { padding: 32px 22px 28px; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } .sap .stem { stroke-dashoffset: 0; } .sap .leaf { transform: scale(1); } }
   </style>
 </head>
 <body>
-  <main class="nf"><div>
-    <img src="/assets/logo.png" alt="جمعية غراس">
-    <div class="code" aria-hidden="true">٤٠٤</div>
+  <i class="blob b1" aria-hidden="true"></i><i class="blob b2" aria-hidden="true"></i>
+  <main class="card" id="card">
+    <img class="logo c" src="/assets/logo.png" alt="جمعية غراس"><img class="logo w" src="/assets/logo-white.png" alt="" aria-hidden="true">
+    <div class="num" aria-label="خطأ ٤٠٤">
+      <span aria-hidden="true">٤</span>
+      <svg class="sap" id="sap" viewBox="0 0 84 104" role="img" aria-label="شتلة صغيرة، اضغط عليها" tabindex="0">
+        <path class="soil" d="M14 96h56"/>
+        <g class="sway" id="sway"><path class="stem" d="M42 96V52"/><path class="leaf l1" d="M42 66c-4-12-14-17-26-15 2 11 11 18 26 15Z"/><path class="leaf l2" d="M42 54c3-14 13-20 26-18-2 12-11 20-26 18Z"/></g>
+      </svg>
+      <span aria-hidden="true">٤</span>
+    </div>
     <h1>ما لقينا هذه الصفحة</h1>
     <p>يمكن الرابط غير صحيح أو انتقلت الصفحة. ارجع للرئيسية وكمّل من هناك.</p>
-    <a href="/index.html">الصفحة الرئيسية</a>
-  </div></main>
+    <a class="btn" href="/index.html">الصفحة الرئيسية <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></a>
+  </main>
+  <script>
+    (function () {
+      var card = document.getElementById("card"), sap = document.getElementById("sap"), sw = document.getElementById("sway");
+      var calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!calm && matchMedia("(hover: hover)").matches) {
+        addEventListener("pointermove", function (e) {
+          var x = e.clientX / innerWidth - .5, y = e.clientY / innerHeight - .5;
+          card.style.setProperty("--ry", (-x * 7).toFixed(2) + "deg"); card.style.setProperty("--rx", (y * 6).toFixed(2) + "deg");
+          sw.style.setProperty("--sw", Math.max(-14, Math.min(14, x * 30)).toFixed(1) + "deg");
+        });
+        addEventListener("pointerleave", function () { card.style.setProperty("--ry", "0deg"); card.style.setProperty("--rx", "0deg"); });
+      }
+      function burst() {
+        if (calm) return; var r = sap.getBoundingClientRect(), cols = ["#27B5C1", "#6CBD53", "#A9CF45"];
+        for (var i = 0; i < 7; i++) { var d = document.createElement("i"); d.className = "fall"; d.style.left = r.left + r.width / 2 + (Math.random() - .5) * 30 + "px"; d.style.top = r.top + 30 + "px"; d.style.background = cols[i % 3]; d.style.setProperty("--dx", (Math.random() - .5) * 160 + "px"); d.style.setProperty("--r", (Math.random() - .5) * 540 + "deg"); document.body.appendChild(d); setTimeout(function (n) { n.parentNode && n.parentNode.removeChild(n); }, 1500, d); }
+        sap.classList.remove("hit"); void sap.getBoundingClientRect(); sap.classList.add("hit");
+      }
+      sap.addEventListener("click", burst);
+      sap.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); burst(); } });
+    })();
+  </script>
 </body>
 </html>
