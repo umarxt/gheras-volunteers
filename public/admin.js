@@ -105,6 +105,7 @@
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
     tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
+    document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME } }));
     VIEWS[t]();
     window.scrollTo(0, 0);
   }
