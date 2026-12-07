@@ -701,3 +701,4 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .fmt-sep { width: 1px; height: 22px; background: rgba(0,0,0,.15); margin: 0 2px; }
 .fmt-prev { background: #fff; color: #14213A; border-radius: 12px; padding: 14px 16px; font-size: 17px; line-height: 1.9; max-height: 260px; overflow: auto; box-shadow: var(--inset); }
 .fmt-prev mark { background: rgba(39,181,193,.18); color: inherit; border-radius: 4px; padding: 0 3px; }
+.swipe.from-r .swipe-bg { justify-content: flex-start; padding-inline-end: 0; padding-inline-start: 22px; }

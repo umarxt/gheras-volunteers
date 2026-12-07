@@ -182,10 +182,14 @@
   }
   function addPwToggle(el) {
     if (el._pw) return; el._pw = 1;
-    var host = el.parentElement; host.style.position = host.style.position || "relative";
+    var host = el.parentElement;
+    if (!host.classList.contains("code-well")) { var wr = document.createElement("div"); wr.className = "ux-pw"; host.insertBefore(wr, el); wr.appendChild(el); host = wr; }
+    else host.style.position = host.style.position || "relative";
     var b = document.createElement("button"); b.type = "button"; b.className = "icon-btn ux-pw-btn"; b.setAttribute("aria-label", "إظهار الرمز"); b.setAttribute("aria-pressed", "false");
     b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-    b.onclick = function () { var show = el.type === "password"; el.type = show ? "text" : "password"; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز"); el.focus(); };
+    var OPEN = b.innerHTML, SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+    b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    b.onclick = function () { var show = el.type === "password", a = el.selectionStart, z = el.selectionEnd; el.type = show ? "text" : "password"; b.innerHTML = show ? SHUT : OPEN; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز"); el.focus({ preventScroll: true }); try { el.setSelectionRange(a, z); } catch (x) {} };
     el.insertAdjacentElement("afterend", b);
   }
   // رفع الملفات: منطقة إفلات + اسم وحجم ومعاينة + رسالة للصيغة أو الحجم الخطأ
@@ -310,30 +314,37 @@
   /* ——————— التنقل ——————— */
   var topBtn, lastIndTop = null, lastIndX = null;
   function scrollUI() {
-    var y = window.scrollY; document.body.classList.toggle("scrolled", y > 80);
+    var y = window.scrollY; var on = document.body.classList.contains("scrolled"); if (!on && y > 90) document.body.classList.add("scrolled"); else if (on && y < 30) document.body.classList.remove("scrolled");
     if (topBtn) topBtn.classList.toggle("show", y > window.innerHeight * 2);
   }
   function mkInd() { var i = document.createElement("i"); i.className = "ux-ind"; i.setAttribute("aria-hidden", "true"); return i; }
+  var lastSideKey = null, lastBotKey = null;
   function placeInd() {
     var list = $("#sideList"), bar = $("#botnav");
     if (list) {
-      var cur = $(".side-item[aria-current='page']", list);
+      var cur = $(".side-item[aria-current='page']", list), oldI = $(":scope > .ux-ind", list), oldL = $(":scope > .ux-lens", list);
       if (cur) {
-        var lens = document.createElement("i"); lens.className = "ux-lens"; lens.setAttribute("aria-hidden", "true");
-        var ind = mkInd(); list.insertBefore(ind, list.firstChild); list.insertBefore(lens, ind);
-        var top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop); ind.style.height = cur.offsetHeight + "px"; ind.style.setProperty("--y", top + "px");
+        var key = cur.dataset.tab, top = Math.round(cur.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop);
+        if (oldI && key === lastSideKey) { oldI.style.height = cur.offsetHeight + "px"; oldI.style.setProperty("--y", top + "px"); }
+        else {
+          if (oldI) oldI.remove(); if (oldL) oldL.remove();
+          var lens = document.createElement("i"); lens.className = "ux-lens"; lens.setAttribute("aria-hidden", "true");
+          var ind = mkInd(); list.insertBefore(ind, list.firstChild); list.insertBefore(lens, ind);
+          ind.style.height = cur.offsetHeight + "px"; ind.style.setProperty("--y", top + "px"); lastSideKey = key;
+        }
       }
     }
     if (bar && getComputedStyle(bar).display !== "none") {
-      var c2 = $(".bot-item[aria-current='page'], .bot-item.is-on", bar);
+      var c2 = $(".bot-item[aria-current='page'], .bot-item.is-on", bar), oldB = $(":scope > .ux-ind", bar);
       if (c2) {
-        var i2 = mkInd(); bar.insertBefore(i2, bar.firstChild);
-        var dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right); i2.style.width = c2.offsetWidth + "px"; i2.style.setProperty("--x", dx + "px");
+        var k2 = c2.dataset.tab || "more", dx = Math.round(c2.getBoundingClientRect().right - bar.getBoundingClientRect().right);
+        if (oldB && k2 === lastBotKey) { oldB.style.width = c2.offsetWidth + "px"; oldB.style.setProperty("--x", dx + "px"); }
+        else { if (oldB) oldB.remove(); var i2 = mkInd(); bar.insertBefore(i2, bar.firstChild); i2.style.width = c2.offsetWidth + "px"; i2.style.setProperty("--x", dx + "px"); lastBotKey = k2; }
       }
     }
   }
   document.addEventListener("gheras:nav", function () { requestAnimationFrame(function () { requestAnimationFrame(placeInd); }); });
-  window.addEventListener("resize", function () { lastIndX = null; });
+  window.addEventListener("resize", function () { requestAnimationFrame(placeInd); });
   // عدسة بيضاء تتبع المؤشر بين عناصر القائمة
   document.addEventListener("pointermove", function (e) {
     if (e.pointerType !== "mouse") return;
@@ -416,4 +427,19 @@
   }
   window.UX = { toast: showToast, run: run, confirm: confirmDlg, retry: retry, progress: progress, celebrate: celebrate, focusFirstError: focusFirstError, validate: validate, skeleton: skeleton };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+})();
+
+/* إعادة رسم نفس الصفحة (تحميل بيانات، فتح مشروع…) لا تعيد حركة الدخول: يمنع الوميض */
+(function () {
+  var seen = "";
+  function watch() {
+    var v = document.getElementById("view"); if (!v) return setTimeout(watch, 300);
+    new MutationObserver(function () {
+      var w = v.querySelector(".step"); if (!w) return;
+      var k = document.body.dataset.tab || "";
+      if (w._ux_seen) return; w._ux_seen = 1;
+      if (k === seen) w.classList.add("ux-still"); else seen = k;
+    }).observe(v, { childList: true });
+  }
+  watch();
 })();

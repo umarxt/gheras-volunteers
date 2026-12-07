@@ -27,7 +27,7 @@
   ];
   const PRIMARY = ["regs", "projects", "dashboard", "volunteers", "payroll", "platform"];
   const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-  let profileHtml = "", side, bot, sheet, list, searchQ = "", openKids = {};
+  let lastSig = "", lastMore = null, profileHtml = "", side, bot, sheet, list, searchQ = "", openKids = {};
 
   const ROLE_AR = { admin: "مدير النظام", pm: "مدير مشروع", deputy: "نائب مدير مشروع", platform: "موظف المنصة", programs: "مدير البرامج", exec: "المدير التنفيذي", finance: "المدير المالي" };
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -73,6 +73,16 @@
   function sync(tabs, cur, me, badges, kids) {
     if (!side) build();
     badges = badges || {}; kids = kids || {};
+    // نفس الأقسام والشارات والحساب؟ نحدّث القسم الحالي فقط بدل إعادة بناء القائمة كلها (يمنع الوميض)
+    const sig = JSON.stringify([tabs, badges, kids, me && [me.name, me.roles && me.roles[0], me.photo ? me.photo.length : 0]]);
+    if (sig === lastSig && lastMore) {
+      document.querySelectorAll("#side [data-tab], #botnav [data-tab], #navsheet [data-tab]").forEach((b) => { if (b.dataset.tab === cur) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+      const mb = bot.querySelector("[data-more]"); if (mb) mb.classList.toggle("is-on", lastMore.includes(cur));
+      list.querySelectorAll(".side-kids").forEach((k) => { const p = k.previousElementSibling; k.hidden = !!searchQ || !(p && p.dataset.tab === cur); });
+      document.body.dataset.tab = cur; setTimeout(markKids, 60);
+      return;
+    }
+    lastSig = sig;
     const label = {}; tabs.forEach((t) => (label[t[0]] = t[1]));
     const btn = (k, cls) => '<button type="button" class="' + cls + '" data-tab="' + k + '"' + (k === cur ? ' aria-current="page"' : "") + '><span class="si-ic">' + ic(k) + '</span><span class="si-t">' + label[k] + "</span>" + (badges[k] ? '<span class="si-b">' + esc(badges[k]) + "</span>" : "") + (cls === "side-item" && kids[k] ? CHEV : "") + "</button>";
     const used = new Set(); let h = "";
@@ -90,6 +100,7 @@
     const keys = tabs.map((t) => t[0]);
     let main = keys.length <= 5 ? keys : PRIMARY.filter((k) => keys.includes(k)).slice(0, 4);
     const more = keys.filter((k) => !main.includes(k));
+    lastMore = more;
     bot.innerHTML = main.map((k) => btn(k, "bot-item")).join("") + (more.length ? '<button type="button" class="bot-item' + (more.includes(cur) ? " is-on" : "") + '" data-more aria-haspopup="dialog"><span class="si-ic">' + ic("more") + "</span><span class=\"si-t\">المزيد</span></button>" : "");
     let s = '<div class="navsheet-box" role="dialog" aria-label="كل الأقسام"><i class="grab" aria-hidden="true"></i>' + profileHtml;
     GROUPS.forEach((g) => {

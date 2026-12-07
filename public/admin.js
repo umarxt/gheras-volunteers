@@ -135,10 +135,11 @@
   document.addEventListener("click", (e) => { if (e.target.closest("[data-photo]")) openPhoto(); });
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
+    const changed = t !== tab;
     tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
     emitNav(t);
     VIEWS[t]();
-    window.scrollTo(0, 0);
+    if (changed) window.scrollTo(0, 0);
   }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
 
@@ -778,7 +779,7 @@
         <span class="chip">${v.source === "ملف" ? "من الملف" : "سجّل بنفسه"}</span></div></div>`; }).join("") + (list.length > 300 ? `<p class="empty">يظهر أول ٣٠٠، استخدم البحث</p>` : "")
       : `<p class="empty">${(V.volunteers || []).length ? "لا نتائج مطابقة" : "لا يوجد متطوعون بعد. ارفع ملف Excel أو انتظر أول تسجيل"}</p>`;
   }
-  // سحب صف المتطوع لليمين سحبة قوية ← رسالة تأكيد الحذف
+  // سحب صف المتطوع (يمينا أو يسارا) سحبة قوية ← رسالة تأكيد الحذف
   function bindSwipe(host) {
     let row = null, wrap = null, x0 = 0, y0 = 0, dx = 0, on = false, horiz = null;
     const reset = (r) => { r.style.transition = "transform .25s ease"; r.style.transform = ""; r.parentElement.classList.remove("armed"); };
@@ -793,14 +794,15 @@
       if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { horiz = Math.abs(mx) > Math.abs(my); if (horiz) row.setPointerCapture(e.pointerId); }
       if (!horiz) return;
       e.preventDefault();
-      dx = Math.max(0, mx);
+      dx = mx;
       row.style.transform = `translateX(${dx}px)`;
-      wrap.classList.toggle("armed", dx > row.offsetWidth * 0.4);
+      wrap.classList.toggle("from-r", dx < 0);
+      wrap.classList.toggle("armed", Math.abs(dx) > row.offsetWidth * 0.4);
     });
     const end = () => {
       if (!on || !row) return;
       on = false;
-      const r = row, w = wrap, strong = horiz && dx > r.offsetWidth * 0.4;
+      const r = row, w = wrap, strong = horiz && Math.abs(dx) > r.offsetWidth * 0.4;
       reset(r);
       if (strong) confirmDelete(w.dataset.vid);
       row = wrap = null;

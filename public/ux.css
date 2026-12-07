@@ -106,8 +106,9 @@ input[type="file"]::file-selector-button { margin-inline-end: 12px; padding: 8px
 .topbar { transition: box-shadow var(--dur-base), background-color var(--dur-base); }
 .topbar-inner { transition: height var(--dur-medium) var(--ease-out); }
 body.scrolled .topbar { box-shadow: 0 6px 20px rgba(10,20,40,.10); }
-body.scrolled .topbar-inner { height: 50px; }
+.topbar-logo { transition: transform .35s cubic-bezier(.2,.8,.2,1); will-change: transform; }
 body.scrolled .topbar-logo { transform: scale(.88); transform-origin: right center; }
+.topbar { transition: box-shadow .3s ease; }
 .topbar-logo { transition: transform var(--dur-medium) var(--ease-out); }
 .ux-top { position: fixed; z-index: 44; inset-block-end: 24px; inset-inline-end: auto; inset-inline-start: 24px; width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; background: var(--accent); color: var(--accent-ink); box-shadow: 0 10px 24px rgba(10,20,40,.25); display: grid; place-items: center; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity var(--dur-medium) var(--ease-out), transform var(--dur-medium) var(--ease-out); }
 .ux-top.show { opacity: 1; transform: none; pointer-events: auto; }
@@ -241,3 +242,18 @@ body:not(.stage-mode)::after { inset-inline-end: 0; inset-inline-start: auto; }
 .ph-prev img { width: 100%; height: 100%; object-fit: cover; }
 @media (max-width: 520px) { .ph-wrap { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
 @media (min-width: 861px) { body.shell .sim-fab { inset-inline-start: auto; inset-inline-end: 16px; } }
+
+/* زر العين: لا يلاصق النص، ولا يبقى مظلّلاً بعد اللمس */
+.code-well input { padding-inline-start: 56px; }
+.code-well .ux-pw-btn { border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+.code-well .ux-pw-btn:focus { outline: none; }
+.code-well .ux-pw-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+@media (hover: none) { .code-well .ux-pw-btn:hover { background: transparent; } }
+.code-well .ux-pw-btn svg { transition: opacity .15s; }
+.ux-pw { position: relative; display: block; }
+.ux-pw > input { padding-right: 48px; padding-left: 12px; }
+.ux-pw > .ux-pw-btn { inset-inline-end: auto; inset-inline-start: 6px; inset-block-start: 50%; width: 38px; height: 38px; min-width: 38px; min-height: 38px; }
+html { scroll-padding-top: 84px; scroll-padding-bottom: 110px; }
+
+html { overflow-anchor: none; }
+.step.ux-still { animation: none; }
