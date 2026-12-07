@@ -11,7 +11,7 @@ database_name = "gheras-volunteers"
 database_id = "6bf995c3-4e84-4235-94d7-f29eed827028"
 
 [vars]
-ENV = "test"   # "prod" عند الإطلاق الرسمي
+ENV = "prod"
 
 [triggers]
 crons = ["*/5 * * * *"]   # المهام المجدولة (الحضور والمسير والتنبيهات)، كما في gheras-test
