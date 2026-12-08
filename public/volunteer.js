@@ -924,4 +924,6 @@
   else if (hashE) { history.replaceState(null, "", location.pathname); $("#homeLink").style.pointerEvents = "none"; openEmployer(hashE); }
   else if (hashT) { history.replaceState(null, "", location.pathname); openStatus(hashT); }
   else goHome();
+  // رابط متابعة أو توقيع أو دعوة فُتح والصفحة مفتوحة أصلا: نعيد التحميل ليفتح صفحته
+  window.addEventListener("hashchange", () => { if (/[#&][tej]=/.test(location.hash)) location.reload(); });
 })();

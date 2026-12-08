@@ -141,6 +141,7 @@
       <p class="form-msg" id="chMsg" role="alert"></p></div>`,
       `${isNew ? "" : '<button class="btn btn-danger" type="button" id="chDel">حذف</button>'}<button class="btn btn-line" type="button" id="chPrev">معاينة PDF</button><span class="grow"></span><button class="btn btn-ghost" type="button" data-close>إلغاء</button><button class="btn btn-primary" type="button" id="chSave">حفظ</button>`, { wide: true });
     const drawVars = () => {
+      if (!$("#chText")) return; // أُغلقت النافذة قبل انتهاء المهلة
       collectVals();
       const keys = tokensOf($("#chText").value).filter((k) => !sys.has(k));
       $("#chVars").innerHTML = keys.length ? `<div class="field"><span class="field-label">قيم الأماكن المتغيرة</span><div class="grid grid-2">${keys.map((k) => `<div class="field"><label>{${esc(k)}}</label><input class="input" data-var="${esc(k)}" value="${esc(vals[k] || "")}"></div>`).join("")}</div><p class="hint">هذه القيم تظهر في كل ميثاق يصدر من هذا القالب. غيّرها هنا متى احتجت.</p></div>` : "";

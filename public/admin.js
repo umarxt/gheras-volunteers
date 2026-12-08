@@ -164,6 +164,7 @@
     $("#regList").addEventListener("click", (e) => { const b = e.target.closest("[data-reg]"); if (b) openReg(b.dataset.reg, null); });
   }
   function drawRegs() {
+    if (!$("#regList")) return; // البحث المؤجل قد يصل بعد مغادرة الصفحة
     const q = T.toEn(F.q.trim()).toLowerCase();
     const list = D.regs.filter((r) => (!F.status || r.status === F.status) && (!F.program || r.programName === F.program) && (!F.nat || (F.nat === "s") === !!r.saudi) &&
       (!q || [r.name, r.nationalId, r.phone, r.regId].some((v) => String(v || "").toLowerCase().includes(q))));

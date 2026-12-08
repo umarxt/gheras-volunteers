@@ -436,7 +436,7 @@
     var v = document.getElementById("view"); if (!v) return setTimeout(watch, 300);
     new MutationObserver(function () {
       var w = v.querySelector(".step"); if (!w) return;
-      var k = document.body.dataset.tab || "";
+      var k = document.body.dataset.view || "";
       if (w._ux_seen) return; w._ux_seen = 1;
       if (k === seen) w.classList.add("ux-still"); else seen = k;
     }).observe(v, { childList: true });

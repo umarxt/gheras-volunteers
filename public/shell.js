@@ -47,7 +47,7 @@
     const q = side.querySelector("#sideQ");
     q.addEventListener("input", () => { searchQ = q.value.trim(); filter(); });
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { const f = list.querySelector(".side-item:not([hidden])"); if (f) f.click(); } if (e.key === "Escape") { q.value = ""; searchQ = ""; filter(); q.blur(); } });
-    document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName) && document.body.dataset.tab) { e.preventDefault(); if (document.body.classList.contains("side-mini")) side.querySelector("#sideToggle").click(); q.focus(); } });
+    document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName) && document.body.dataset.view) { e.preventDefault(); if (document.body.classList.contains("side-mini")) side.querySelector("#sideToggle").click(); q.focus(); } });
     document.addEventListener("click", (e) => {
       const kid = e.target.closest("[data-kid]");
       if (kid) { goKid(kid.dataset.kid); return; }
@@ -58,7 +58,7 @@
   }
   function goKid(k) {
     const go = () => { const b = document.querySelector('#setNav [data-sec="' + k + '"]'); if (b) b.click(); setTimeout(markKids, 50); };
-    if (document.body.dataset.tab !== "settings") { const t = side.querySelector('[data-tab="settings"]'); if (t) t.click(); setTimeout(go, 120); } else go();
+    if (document.body.dataset.view !== "settings") { const t = side.querySelector('[data-tab="settings"]'); if (t) t.click(); setTimeout(go, 120); } else go();
   }
   function markKids() { const on = document.querySelector('#setNav [aria-selected="true"]'); list && list.querySelectorAll("[data-kid]").forEach((b) => b.toggleAttribute("aria-current", !!on && b.dataset.kid === on.dataset.sec)); }
   function filter() {
@@ -79,7 +79,7 @@
       document.querySelectorAll("#side [data-tab], #botnav [data-tab], #navsheet [data-tab]").forEach((b) => { if (b.dataset.tab === cur) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
       const mb = bot.querySelector("[data-more]"); if (mb) mb.classList.toggle("is-on", lastMore.includes(cur));
       list.querySelectorAll(".side-kids").forEach((k) => { const p = k.previousElementSibling; k.hidden = !!searchQ || !(p && p.dataset.tab === cur); });
-      document.body.dataset.tab = cur; setTimeout(markKids, 60);
+      document.body.dataset.view = cur; setTimeout(markKids, 60);
       return;
     }
     lastSig = sig;
@@ -110,7 +110,7 @@
     const r2 = more.filter((k) => !used.has(k));
     if (r2.length) s += '<p class="navsheet-h">أخرى</p><div class="navsheet-grid">' + r2.map((k) => btn(k, "sheet-item")).join("") + "</div>";
     sheet.innerHTML = s + "</div>";
-    document.body.dataset.tab = cur;
+    document.body.dataset.view = cur;
   }
   document.addEventListener("gheras:nav", (e) => sync(e.detail.tabs, e.detail.tab, e.detail.me, e.detail.badges, e.detail.kids));
 })();

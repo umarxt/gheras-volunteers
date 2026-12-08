@@ -9,11 +9,11 @@ body.shell .topbar-inner { max-width: none; }
 body.shell .admin .wrap, body.shell.admin .wrap { max-width: 1040px; }
 
 /* الهيكل */
-body.shell:not([data-tab]) .side { display: none; }
+body.shell:not([data-view]) .side { display: none; }
 body.shell main#app { padding-inline-start: calc(var(--side-w) + 24px); }
-body.shell:not([data-tab]) main#app { padding-inline-start: 0; }
+body.shell:not([data-view]) main#app { padding-inline-start: 0; }
 body.shell .footer { margin-inline-start: var(--side-w); }
-body.shell:not([data-tab]) .footer { margin-inline-start: 0; }
+body.shell:not([data-view]) .footer { margin-inline-start: 0; }
 .botnav, .navsheet { display: none; }
 
 /* صفحات هادئة: عنوان مضغوط وبطاقات أنعم */
@@ -30,7 +30,7 @@ body.shell .set-nav { margin-bottom: 18px; }
   body.shell .footer { padding-bottom: calc(var(--bot-h) + 12px + env(safe-area-inset-bottom, 0px)); }
   body.shell .step-hero { padding-block: 22px 10px; }
   .botnav { position: fixed; inset-inline: 0; bottom: 0; z-index: 45; display: flex; justify-content: space-around; align-items: stretch; height: calc(var(--bot-h) + env(safe-area-inset-bottom, 0px)); padding: 6px 8px env(safe-area-inset-bottom, 0px); background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line-soft); box-shadow: 0 -8px 24px rgba(40,70,60,.07); }
-  body.shell:not([data-tab]) .botnav { display: none; }
+  body.shell:not([data-view]) .botnav { display: none; }
   .bot-item { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; border-radius: 16px; cursor: pointer; padding: 4px 2px; transition: color .2s, background-color .2s; }
   .bot-item span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bot-item[aria-current="page"], .bot-item.is-on { color: var(--accent); }
@@ -73,11 +73,11 @@ body.shell .dash-tiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1
 body.shell.side-mini { --side-w: 76px; }
 body.shell::after { content: ""; position: fixed; z-index: -1; inset-block: 0; inset-inline-start: 0; width: 520px; pointer-events: none; background: radial-gradient(360px 300px at 70% 18%, rgba(39,181,193,.20), transparent 70%), radial-gradient(320px 280px at 80% 70%, rgba(169,207,69,.22), transparent 70%); filter: blur(30px); }
 .side { position: fixed; z-index: 30; inset-block: 72px 12px; inset-inline-start: 12px; width: var(--side-w); display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 28px; background: var(--glass); backdrop-filter: blur(26px) saturate(1.7); -webkit-backdrop-filter: blur(26px) saturate(1.7); border: 1px solid var(--glass-line); box-shadow: 0 24px 60px rgba(28,67,125,.14), 0 2px 8px rgba(28,67,125,.06), inset 0 1px 0 rgba(255,255,255,.6); transition: width 360ms var(--spring); overflow: hidden; }
-body.shell:not([data-tab]) .side { display: none; }
+body.shell:not([data-view]) .side { display: none; }
 body.shell main#app { padding-inline-start: calc(var(--side-w) + 36px); padding-inline-end: 0; transition: padding 360ms var(--spring); }
-body.shell:not([data-tab]) main#app { padding-inline-start: 0; }
+body.shell:not([data-view]) main#app { padding-inline-start: 0; }
 body.shell .footer { margin-inline-end: 0; margin-inline-start: calc(var(--side-w) + 36px); transition: margin 360ms var(--spring); }
-body.shell:not([data-tab]) .footer { margin-inline-start: 0; }
+body.shell:not([data-view]) .footer { margin-inline-start: 0; }
 .side-head { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; min-height: 44px; }
 .side-mark { flex: none; width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, var(--navy), var(--teal)); box-shadow: 0 6px 16px rgba(28,67,125,.3); }
 .side-mark svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
