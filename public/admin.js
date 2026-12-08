@@ -100,7 +100,7 @@
     if (SESS) T.call("logout", { sess: SESS }).then(done, done); else done();
   }
   const VIEWS = {};
-  function emitNav(t) { document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME, badges: { regs: D && D.regs ? (D.regs.filter((r) => r.status === S_.PENDING).length || "") : "" }, kids: { settings: typeof SET_SECS !== "undefined" && isAdmin() ? SET_SECS : null } } })); }
+  function emitNav(t) { document.dispatchEvent(new CustomEvent("gheras:nav", { detail: { tabs: TABS, tab: t, me: ME, badges: { regs: D && D.regs ? (D.regs.filter((r) => r.status === S_.PENDING).length || "") : "" } } })); }
   // ——— صورة الحساب ———
   function cropSquare(file, size) {
     return new Promise((res, rej) => {
@@ -1073,6 +1073,8 @@
     const showSec = (k) => {
       setSec = k;
       $$("#setNav [data-sec]").forEach((b) => b.setAttribute("aria-selected", b.dataset.sec === k));
+      const on = $('#setNav [data-sec="' + k + '"]'), nav = $("#setNav");
+      if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
       $$("[data-static]").forEach((x) => { x.hidden = x.dataset.static !== k; });
       $("#setBar").hidden = !STAT.includes(k);
       const body = $("#setSecBody"); body.onclick = null; body.hidden = !DYN.includes(k);

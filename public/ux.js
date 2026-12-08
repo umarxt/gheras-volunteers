@@ -186,10 +186,19 @@
     if (!host.classList.contains("code-well")) { var wr = document.createElement("div"); wr.className = "ux-pw"; host.insertBefore(wr, el); wr.appendChild(el); host = wr; }
     else host.style.position = host.style.position || "relative";
     var b = document.createElement("button"); b.type = "button"; b.className = "icon-btn ux-pw-btn"; b.setAttribute("aria-label", "إظهار الرمز"); b.setAttribute("aria-pressed", "false");
-    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-    var OPEN = b.innerHTML, SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:20px;height:20px"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.4 4.5-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+    // عين واحدة تُرمش: مغمضة والرمز مخفي، ومفتوحة والرمز ظاهر. الحركة كلها في ux.css
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<g class="pw-open"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="pw-pupil" cx="12" cy="12" r="3"/></g>' +
+      '<g class="pw-shut"><path d="M3 11c2.5 3 5.6 4.5 9 4.5s6.5-1.5 9-4.5"/><path d="M6.3 14.2 5 16.1M12 15.5v2.3M17.7 14.2 19 16.1"/></g></svg>';
     b.addEventListener("mousedown", function (e) { e.preventDefault(); });
-    b.onclick = function () { var show = el.type === "password", a = el.selectionStart, z = el.selectionEnd; el.type = show ? "text" : "password"; b.innerHTML = show ? SHUT : OPEN; b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز"); el.focus({ preventScroll: true }); try { el.setSelectionRange(a, z); } catch (x) {} };
+    b.addEventListener("animationend", function () { b.classList.remove("pw-blink"); });
+    b.onclick = function () {
+      var show = el.type === "password", a = el.selectionStart, z = el.selectionEnd;
+      el.type = show ? "text" : "password";
+      b.setAttribute("aria-pressed", String(show)); b.setAttribute("aria-label", show ? "إخفاء الرمز" : "إظهار الرمز");
+      b.classList.remove("pw-blink"); void b.offsetWidth; b.classList.add("pw-blink");
+      el.focus({ preventScroll: true }); try { el.setSelectionRange(a, z); } catch (x) {}
+    };
     el.insertAdjacentElement("afterend", b);
   }
   // رفع الملفات: منطقة إفلات + اسم وحجم ومعاينة + رسالة للصيغة أو الحجم الخطأ

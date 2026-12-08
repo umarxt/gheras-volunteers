@@ -26,8 +26,7 @@
     ["الإدارة", ["staff", "protection", "datasheet", "settings"]]
   ];
   const PRIMARY = ["regs", "projects", "dashboard", "volunteers", "payroll", "platform"];
-  const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
-  let lastSig = "", lastMore = null, profileHtml = "", side, bot, sheet, list, searchQ = "", openKids = {};
+  let lastSig = "", lastMore = null, profileHtml = "", side, bot, sheet, list, searchQ = "";
 
   const ROLE_AR = { admin: "مدير النظام", pm: "مدير مشروع", deputy: "نائب مدير مشروع", platform: "موظف المنصة", programs: "مدير البرامج", exec: "المدير التنفيذي", finance: "المدير المالي" };
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -49,48 +48,39 @@
     q.addEventListener("keydown", (e) => { if (e.key === "Enter") { const f = list.querySelector(".side-item:not([hidden])"); if (f) f.click(); } if (e.key === "Escape") { q.value = ""; searchQ = ""; filter(); q.blur(); } });
     document.addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName) && document.body.dataset.view) { e.preventDefault(); if (document.body.classList.contains("side-mini")) side.querySelector("#sideToggle").click(); q.focus(); } });
     document.addEventListener("click", (e) => {
-      const kid = e.target.closest("[data-kid]");
-      if (kid) { goKid(kid.dataset.kid); return; }
       if (e.target.closest("[data-more]")) { sheet.hidden = !sheet.hidden; document.body.classList.toggle("sheet-open", !sheet.hidden); return; }
       if (!sheet.hidden && (e.target.closest("[data-tab]") || e.target === sheet || e.target.closest("[data-close-sheet]"))) { sheet.hidden = true; document.body.classList.remove("sheet-open"); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) { sheet.hidden = true; document.body.classList.remove("sheet-open"); } });
   }
-  function goKid(k) {
-    const go = () => { const b = document.querySelector('#setNav [data-sec="' + k + '"]'); if (b) b.click(); setTimeout(markKids, 50); };
-    if (document.body.dataset.view !== "settings") { const t = side.querySelector('[data-tab="settings"]'); if (t) t.click(); setTimeout(go, 120); } else go();
-  }
-  function markKids() { const on = document.querySelector('#setNav [aria-selected="true"]'); list && list.querySelectorAll("[data-kid]").forEach((b) => b.toggleAttribute("aria-current", !!on && b.dataset.kid === on.dataset.sec)); }
   function filter() {
     const q = searchQ.toLowerCase();
     list.querySelectorAll(".side-item").forEach((b) => { b.hidden = !!q && b.textContent.toLowerCase().indexOf(q) < 0; });
     list.querySelectorAll(".side-group").forEach((g) => { g.hidden = !g.querySelector(".side-item:not([hidden])"); });
-    list.querySelectorAll(".side-kids").forEach((k) => { k.hidden = !!q; });
     let none = list.querySelector(".side-none");
     if (q && !list.querySelector(".side-item:not([hidden])")) { if (!none) { none = document.createElement("p"); none.className = "side-none"; none.textContent = "ما لقينا قسم بهذا الاسم"; list.appendChild(none); } } else if (none) none.remove();
   }
 
-  function sync(tabs, cur, me, badges, kids) {
+  function sync(tabs, cur, me, badges) {
     if (!side) build();
-    badges = badges || {}; kids = kids || {};
+    badges = badges || {};
     // نفس الأقسام والشارات والحساب؟ نحدّث القسم الحالي فقط بدل إعادة بناء القائمة كلها (يمنع الوميض)
-    const sig = JSON.stringify([tabs, badges, kids, me && [me.name, me.roles && me.roles[0], me.photo ? me.photo.length : 0]]);
+    const sig = JSON.stringify([tabs, badges, me && [me.name, me.roles && me.roles[0], me.photo ? me.photo.length : 0]]);
     if (sig === lastSig && lastMore) {
       document.querySelectorAll("#side [data-tab], #botnav [data-tab], #navsheet [data-tab]").forEach((b) => { if (b.dataset.tab === cur) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
       const mb = bot.querySelector("[data-more]"); if (mb) mb.classList.toggle("is-on", lastMore.includes(cur));
-      list.querySelectorAll(".side-kids").forEach((k) => { const p = k.previousElementSibling; k.hidden = !!searchQ || !(p && p.dataset.tab === cur); });
-      document.body.dataset.view = cur; setTimeout(markKids, 60);
+      document.body.dataset.view = cur;
       return;
     }
     lastSig = sig;
     const label = {}; tabs.forEach((t) => (label[t[0]] = t[1]));
-    const btn = (k, cls) => '<button type="button" class="' + cls + '" data-tab="' + k + '"' + (k === cur ? ' aria-current="page"' : "") + '><span class="si-ic">' + ic(k) + '</span><span class="si-t">' + label[k] + "</span>" + (badges[k] ? '<span class="si-b">' + esc(badges[k]) + "</span>" : "") + (cls === "side-item" && kids[k] ? CHEV : "") + "</button>";
+    const btn = (k, cls) => '<button type="button" class="' + cls + '" data-tab="' + k + '"' + (k === cur ? ' aria-current="page"' : "") + '><span class="si-ic">' + ic(k) + '</span><span class="si-t">' + label[k] + "</span>" + (badges[k] ? '<span class="si-b">' + esc(badges[k]) + "</span>" : "") + "</button>";
     const used = new Set(); let h = "";
-    const grp = (title, ks) => { ks.forEach((k) => used.add(k)); return '<div class="side-group"><p>' + title + "</p>" + ks.map((k) => btn(k, "side-item") + (kids[k] ? '<div class="side-kids"' + (k === cur ? "" : " hidden") + ">" + kids[k].map((c) => '<button type="button" class="side-kid" data-kid="' + c[0] + '"><i aria-hidden="true"></i><span>' + esc(c[1]) + "</span></button>").join("") + "</div>" : "")).join("") + "</div>"; };
+    const grp = (title, ks) => { ks.forEach((k) => used.add(k)); return '<div class="side-group"><p>' + title + "</p>" + ks.map((k) => btn(k, "side-item")).join("") + "</div>"; };
     GROUPS.forEach((g) => { const ks = g[1].filter((k) => label[k]); if (ks.length) h += grp(g[0], ks); });
     const rest = tabs.map((t) => t[0]).filter((k) => !used.has(k));
     if (rest.length) h += grp("أخرى", rest);
-    list.innerHTML = h; filter(); setTimeout(markKids, 80);
+    list.innerHTML = h; filter();
     const nm = (me && me.name) || "الإدارة";
     const av = (me && me.photo) ? '<img src="' + me.photo + '" alt="">' : esc(nm.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join(""));
     const role = me && me.roles && me.roles[0] ? esc(ROLE_AR[me.roles[0]] || me.roles[0]) : "حساب الإدارة";
@@ -112,5 +102,5 @@
     sheet.innerHTML = s + "</div>";
     document.body.dataset.view = cur;
   }
-  document.addEventListener("gheras:nav", (e) => sync(e.detail.tabs, e.detail.tab, e.detail.me, e.detail.badges, e.detail.kids));
+  document.addEventListener("gheras:nav", (e) => sync(e.detail.tabs, e.detail.tab, e.detail.me, e.detail.badges));
 })();

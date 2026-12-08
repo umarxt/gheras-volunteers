@@ -97,26 +97,15 @@ body.shell:not([data-view]) .footer { margin-inline-start: 0; }
 .si-ic svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .si-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .si-b { flex: none; min-width: 26px; padding: 1px 9px; border-radius: 980px; font-size: 12.5px; text-align: center; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); }
-.side-item .chev { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .55; transition: transform .3s var(--spring); }
 .side-item[aria-current="page"] { color: #fff; }
 .side-item[aria-current="page"] .si-ic { background: var(--lime); color: #17306A; transform: scale(1.04); }
 .side-item[aria-current="page"] .si-b { background: rgba(255,255,255,.18); color: #fff; }
-.side-item[aria-current="page"] .chev { transform: rotate(180deg); opacity: .9; }
 .side-item:active .si-ic { transform: scale(.92); }
 /* الكبسولة الداكنة (النشط) تنزلق + العدسة البيضاء تتبع المؤشر */
 .side-list > .ux-ind, .side-list > .ux-lens { position: absolute; inset-inline: 2px; inset-block-start: 0; border-radius: 16px; pointer-events: none; z-index: 0; }
 .side-list > .ux-ind { background: linear-gradient(135deg, #1C437D, #153461); box-shadow: 0 8px 20px rgba(28,67,125,.35); transition: transform 460ms var(--spring), height 460ms var(--spring); }
 .side-list > .ux-lens { z-index: 0; background: var(--lens); box-shadow: 0 6px 18px rgba(28,67,125,.12), inset 0 1px 0 #fff; opacity: 0; transition: transform 380ms var(--spring), height 380ms var(--spring), opacity 180ms; }
 .side-list > .ux-lens.on { opacity: 1; }
-.side-kids { position: relative; margin: 2px 22px 6px 0; padding-inline-start: 18px; display: grid; gap: 2px; }
-.side-kids::before { content: ""; position: absolute; inset-block: 6px; inset-inline-start: 4px; width: 1.5px; border-radius: 2px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.side-kids { animation: kidsIn 320ms var(--spring); }
-@keyframes kidsIn { from { opacity: 0; transform: translateY(-6px); } }
-.side-kid { position: relative; z-index: 1; display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 4px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font: inherit; font-size: 14.5px; text-align: start; cursor: pointer; transition: background-color .15s, color .15s; }
-.side-kid i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 25%, transparent); transition: background-color .2s, transform .2s var(--spring); }
-.side-kid:hover { background: color-mix(in srgb, var(--surface) 85%, transparent); color: var(--ink); }
-.side-kid[aria-current] { color: var(--ink); font-weight: 500; background: var(--lens); box-shadow: 0 4px 12px rgba(28,67,125,.10); }
-.side-kid[aria-current] i { background: var(--green); transform: scale(1.3); }
 .side-none { margin: 18px 10px; text-align: center; color: var(--muted); font-size: 14px; }
 .side-me { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 80%, transparent); border: 1px solid var(--glass-line); }
 .me-av { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #fff; background: linear-gradient(145deg, var(--teal), var(--green)); }
@@ -124,7 +113,7 @@ body.shell:not([data-view]) .footer { margin-inline-start: 0; }
 .me-out { flex: none; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); cursor: pointer; display: grid; place-items: center; transition: background-color .15s, color .15s; }
 .me-out:hover { background: var(--danger-bg); color: var(--danger); }
 /* الوضع المصغّر (شريط أيقونات) */
-body.side-mini .side-title, body.side-mini .side-search input, body.side-mini .side-search kbd, body.side-mini .si-t, body.side-mini .si-b, body.side-mini .side-item .chev, body.side-mini .side-kids, body.side-mini .side-group > p, body.side-mini .me-tx, body.side-mini .me-out { display: none; }
+body.side-mini .side-title, body.side-mini .side-search input, body.side-mini .side-search kbd, body.side-mini .si-t, body.side-mini .si-b, body.side-mini .side-group > p, body.side-mini .me-tx, body.side-mini .me-out { display: none; }
 body.side-mini .side-head { flex-direction: column; } body.side-mini .side-search { justify-content: center; padding: 0; } body.side-mini .side-item { justify-content: center; padding: 6px 0; } body.side-mini .side-group { margin-top: 8px; } body.side-mini .side-me { justify-content: center; padding: 6px; }
 body.side-mini .side-list > .ux-ind, body.side-mini .side-list > .ux-lens { inset-inline: 0; }
 body.dark-side .side { }
