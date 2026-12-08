@@ -3214,7 +3214,9 @@ function* apiPayroll(p) {
   const vis = yield* visibleProjects(p.who);
   const cycles = (yield DB.all('cycles')).sort(function (a, b) { return b.id.localeCompare(a.id); });
   const cur = cycleOf(today(), s);
-  let id = str(p.cycleId, 7) || (cycles[0] ? cycles[0].id : cur.id);
+  // الافتراضي: دورة بانتظار الاعتماد إن وُجدت، وإلا معاينة الدورة الجارية
+  const pending = cycles.filter(function (x) { return x.status === PAY.OPEN; })[0];
+  let id = str(p.cycleId, 7) || (pending ? pending.id : cur.id);
   let c = yield* cycleRow(id);
   if (c) yield* refreshCycle(c);
   const cyc = c ? { id: c.id, start: c.start, end: c.end } : cycleById(id, s);
