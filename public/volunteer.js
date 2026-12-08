@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const K = GherasKit, $ = K.$, $$ = K.$$, T = TG, esc = T.esc, toAr = T.toAr, S_ = T.STATUS;
-  const DRAFT = T.LIVE ? "tg-draft-live" : "tg-draft", REGS = T.LIVE ? "tg-regs-live" : "tg-regs"; // تجارب وضع التجربة لا تختلط بالتسجيلات الحقيقية
+  const DRAFT = "tg-draft-live", REGS = "tg-regs-live";
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
@@ -924,5 +924,4 @@
   else if (hashE) { history.replaceState(null, "", location.pathname); $("#homeLink").style.pointerEvents = "none"; openEmployer(hashE); }
   else if (hashT) { history.replaceState(null, "", location.pathname); openStatus(hashT); }
   else goHome();
-  if (!T.LIVE) console.info("تطوع غراس: وضع التجربة (بلا خادم)");
 })();

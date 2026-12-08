@@ -174,13 +174,8 @@ a.stage-link { display: inline-flex; align-items: center; gap: 8px; }
 .admin .wrap { max-width: 1080px; }
 .admin .steps { padding-bottom: 80px; }
 .admin .footer-inner { padding-bottom: 32px; }
-.tabs { display: flex; gap: 4px; background: var(--well); box-shadow: var(--inset); padding: 4px; border-radius: 980px; overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tabs button { flex: none; border: 0; background: transparent; color: var(--ink-2); font-size: 15px; padding: 7px 16px; border-radius: 980px; cursor: pointer; transition: background-color .25s, color .25s, box-shadow .25s; }
-.tabs button[aria-selected="true"] { background: var(--surface); color: var(--accent); box-shadow: var(--knob); }
-.admin .topbar-inner { grid-template-columns: auto 1fr auto; }
-.admin .topbar-mid { display: flex; justify-content: center; min-width: 0; }
-.admin-tabs-m { display: none; margin: 18px 0 0; }
+.admin .topbar-inner { grid-template-columns: auto 1fr; }
+.admin .topbar-end { justify-content: flex-end; }
 
 .stat-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
 .stat {
@@ -328,8 +323,6 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 @media (max-width: 860px) {
   .approve { grid-template-columns: 1fr; }
   .ap-paper { position: relative; top: 0; max-width: 300px; margin: 0 auto; order: -1; }
-  .admin .topbar-mid { display: none; }
-  .admin-tabs-m { display: flex; }
   .filters { grid-template-columns: 1fr 1fr; }
   .filters .input { grid-column: 1 / -1; }
 }
@@ -480,11 +473,7 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .swipe.armed .swipe-bg { background: var(--danger); color: #fff; }
 .swipe-row { position: relative; cursor: grab; touch-action: pan-y; user-select: none; }
 
-/* شريط التبويبات في الجوال يتمرر داخله بدل ما يوسّع الصفحة */
 .step-hero > div:first-child { min-width: 0; }
-.admin-tabs-m { max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.admin-tabs-m::-webkit-scrollbar { display: none; }
-.admin-tabs-m button { flex-shrink: 0; }
 
 /* ===================== المرحلة الثانية: بوابة الحسابات والمشاريع ===================== */
 .st[data-s="بانتظار توقيع ولي الأمر"] { --c: var(--st-employer); }
@@ -494,9 +483,6 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .st[data-s="بانتظار التعميد"] { --c: var(--st-pending); }
 .st[data-s="معاد للتعديل"] { --c: var(--st-changes); }
 .st[data-s="معمّد"] { --c: var(--st-approved); }
-.me-name { font-size: 14px; color: var(--muted); max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.out-btn:hover { color: var(--danger); }
-@media (max-width: 640px) { .me-name { display: none; } }
 .sched { display: grid; gap: 8px; }
 .sched-row { display: grid; grid-template-columns: minmax(130px, 1fr) 130px 110px; gap: 10px; align-items: center; padding: 6px 12px; border-radius: var(--radius-md); background: var(--well); opacity: .72; transition: opacity .2s; }
 .sched-row.on { opacity: 1; }

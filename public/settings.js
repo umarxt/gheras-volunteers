@@ -5,7 +5,10 @@
   const K = GherasKit, $ = K.$, $$ = K.$$, T = TG, esc = T.esc, toAr = T.toAr;
   const call = (a, d) => ADM.call(a, d);
   let M = null; // آخر حالة من الخادم
-  async function load() { M = await call("mainSettings"); return M; }
+  // كل قسم يُرسم في نفس الحاوية: إذا انتقل المستخدم لقسم آخر قبل وصول الرد، يُهمل الرد القديم (لا يكتب فوق القسم الجديد)
+  let gen = 0;
+  // آخر قسم طُلب هو الذي يرسم: إن تنقّل المستخدم بين الأقسام قبل وصول الرد يُهمل الرد القديم
+  async function load(el) { const g = ++gen; const r = await call("mainSettings"); if (g !== gen || !el.isConnected) return false; M = r; return true; }
   const pickImg = async (file, max) => T.transparentPng(file, max || 700);
   const thumb = (src, empty) => `<span class="sig-thumb">${src ? `<img src="${esc(src)}" alt="">` : `<em>${empty || "لم يُرفع"}</em>`}</span>`;
   const R = { exec: "المدير التنفيذي", programs: "مدير إدارة البرامج والأثر التنموي", finance: "المدير المالي" };
@@ -14,7 +17,7 @@
   // ===================== المدراء والمدير المالي =====================
   async function managers(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
-    try { await load(); } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const card = (a) => `<div class="card"><h2 class="card-title">${esc(R[a.role] || a.label)}</h2><p class="hint" style="margin:-10px 0 14px">${HINT[a.role] || ""} يدخل برمز تحقق يصله على جواله.</p>
       <div class="sup-list">${a.people.map((x) => `<div class="sup-row" style="${x.active ? "" : "opacity:.55"}"><div><h4>${esc(x.name)}${x.active ? "" : " (معطّل)"}</h4><small>${esc(x.title || "")} — <bdi dir="ltr">${esc(x.phone || "بلا جوال")}</bdi></small></div>
         <span class="sup-sigs">${thumb(x.signature, "بلا توقيع")}${thumb(x.stamp, "بلا ختم")}</span>
@@ -59,7 +62,7 @@
   // ===================== المواثيق =====================
   async function charters(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
-    try { await load(); } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const hasDef = M.charters.some((c) => c.isDefault);
     const row = (c) => `<div class="sup-row" style="${c.active ? "" : "opacity:.55"}"><div><h4>${esc(c.name)}</h4><small>${c.isDefault ? "الافتراضي — " : ""}${c.usedBy ? "مستخدم في " + toAr(c.usedBy) + " برنامج/مشروع" : "غير مستخدم"}${c.active ? "" : " — معطّل"}</small>${c.unknown.length ? `<div class="chips" style="margin-top:6px">${c.unknown.map((k) => `<span class="chip warn" title="مكان متغير بلا قيمة، اكتب قيمته من تعديل الميثاق">{${esc(k)}}</span>`).join("")}</div>` : ""}</div>
       ${c.isDefault ? '<span class="chip">افتراضي</span>' : `<button class="btn btn-ghost btn-sm" type="button" data-ch-def="${esc(c.id)}" ${c.active ? "" : "disabled"}>اجعله الافتراضي</button>`}
@@ -188,7 +191,7 @@
   // ===================== الكليشة =====================
   async function letterhead(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
-    try { await load(); } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const L = M.letterhead, f = ADM.fld, i = ADM.inp, num = (id, label, v, unit) => f(id, label, `<div class="unit-in">${i(id, String(v), 'inputmode="decimal" dir="ltr"')}<span>${unit}</span></div>`);
     el.innerHTML = `<div class="card"><h2 class="card-title">كليشة الميثاق</h2>
       <p class="hint" style="margin:-10px 0 14px">الورقة الرسمية (الترويسة والتذييل) التي يُكتب عليها كل ميثاق يصدر. ارفعها صورة PNG أو JPG، أو ملف PDF (تُستخدم صفحته الأولى) بمقاس A4.</p>
@@ -228,7 +231,7 @@
   // ===================== الأختام والتواقيع =====================
   async function seals(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
-    try { await load(); } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const S = M.seals, tr = (sig) => thumb(sig, "بلا توقيع");
     const people = M.approvers.flatMap((a) => a.people.filter((p) => p.active).map((p) => ({ role: a.role, p })));
     el.innerHTML = `<div class="card"><h2 class="card-title">ختم الجمعية</h2><div class="img-pick"><span class="sig-thumb" id="stampBox" style="height:120px;min-width:120px">${S.stamp ? `<img src="${esc(S.stamp)}" alt="الختم" style="max-height:108px">` : "<em>لم يُرفع</em>"}</span>
@@ -255,7 +258,7 @@
   // ===================== بيانات الجمعية =====================
   async function org(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
-    try { await load(); } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+    try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
     const o = M.org, f = ADM.fld, i = ADM.inp;
     el.innerHTML = `<div class="card"><h2 class="card-title">بيانات الجمعية</h2><p class="hint" style="margin:-10px 0 14px">تظهر في ذيل الرسائل البريدية وفي الشهادات.</p><div class="grid">
       <div class="grid grid-2">${f("orgName", "اسم الجمعية", i("orgName", o.orgName))}${f("orgSender", "اسم المرسل في الرسائل", i("orgSender", o.senderName))}</div>

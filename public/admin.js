@@ -34,13 +34,12 @@
   let TABS = ADMIN_TABS;
   const QTYPES = [["text", "نص قصير"], ["long", "نص طويل"], ["number", "رقم"], ["choice", "اختيار واحد"], ["multi", "اختيار متعدد"], ["yesno", "نعم أو لا"], ["date", "تاريخ"], ["file", "رفع ملف"]];
   const call = (a, d) => T.call(a, Object.assign(CODE ? { admin: CODE } : SESS ? { sess: SESS } : {}, d || {}));
-  const hero = (eb, h, lead, num) => `<div class="step-hero"><div><p class="eyebrow">${eb}</p><h1>${h}</h1><p class="lead">${lead}</p><nav class="tabs admin-tabs-m" role="tablist" aria-label="أقسام اللوحة">${tabsHtml()}</nav></div>${num != null ? `<div class="axis-num" aria-hidden="true">${toAr(num)}</div>` : ""}</div><div class="band" aria-hidden="true"></div>`;
-  const tabsHtml = () => TABS.map(([k, t]) => `<button role="tab" type="button" data-tab="${k}" aria-selected="${tab === k}">${t}</button>`).join("");
+  // عنوان الصفحة (التنقل كله في القائمة الجانبية shell.js). eb وnum باقيان في التوقيع لتوافق الملفات الأخرى
+  const hero = (eb, h, lead) => `<div class="step-hero"><div><h1>${h}</h1>${lead ? `<p class="lead">${lead}</p>` : ""}</div></div>`;
   const fmtDT = (v) => { if (!v) return ""; const d = new Date(String(v).replace(" ", "T")); return isNaN(d) ? esc(v) : `${T.fmtDate(d)} — ${toAr(String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"))}`; };
 
   // ——— الدخول ———
   K.theme.init();
-  if (!T.LIVE) $("#gateSub").innerHTML = 'العقود والبرامج والمشرفون والإعدادات<br><span class="mode-pill">وضع التجربة — الرمز 1234</span>';
   // رمز الإدارة (المرحلة الأولى) أو الجوال/الهوية لأصحاب الحسابات (رمز تحقق على الواتساب أو البريد)
   const looksLikeLogin = (v) => /^\d{9,10}$/.test(T.toEn(v).replace(/[\s-]/g, ""));
   function setMe(r) { ME = Object.assign({ name: "", roles: [], kind: "" }, r.me || {}); ROLE = isAdmin() ? "admin" : "uploader"; }
@@ -84,11 +83,10 @@
     document.body.classList.remove("stage-mode"); K.stage.stop();
     $("#view").innerHTML = '<div class="wrap step"><p class="empty" style="padding-top:80px">جار التحميل…</p></div>';
     TABS = tabsFor(ME.roles);
-    $("#meName").textContent = ME.name || ""; $("#outBtn").hidden = false;
     if (!TABS.length) { $("#view").innerHTML = '<div class="wrap step"><p class="empty" style="padding-top:80px">لا توجد صلاحيات على حسابك بعد. تواصل مع الإدارة.</p></div>'; return; }
     if (isAdmin()) await reload();
     const a = afterEnter; afterEnter = null;
-    if (a && a.purpose && ADM.open[a.purpose]) { tab = TABS.some((t) => t[0] === "projects") ? "projects" : TABS[0][0]; $("#tabs").innerHTML = tabsHtml(); ADM.open[a.purpose](a.ref); return; }
+    if (a && a.purpose && ADM.open[a.purpose]) { tab = TABS.some((t) => t[0] === "projects") ? "projects" : TABS[0][0]; emitNav(tab); ADM.open[a.purpose](a.ref); return; }
     go(TABS[0][0]);
   }
   async function reload() {
@@ -136,7 +134,7 @@
   function go(t) {
     if (!VIEWS[t]) t = TABS[0][0];
     const changed = t !== tab;
-    tab = t; $("#tabs").innerHTML = tabsHtml(); $("#dock").hidden = true; $("#view").onclick = null;
+    tab = t; $("#dock").hidden = true; $("#view").onclick = null;
     emitNav(t);
     VIEWS[t]();
     if (changed) window.scrollTo(0, 0);
@@ -372,7 +370,7 @@
         res = await call("approve", { regId: r.regId, supervisorId: sup.id, code: sup.code, merged });
       }
       bar(100);
-      $("#apRes").innerHTML = `<svg class="done-mark" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke-width="5"/><path d="M38 62 L54 78 L84 46" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>اعتُمد الميثاق</h3><p>انحفظت الوثيقة في الدرايف، ووصلت بريد المتطوع.</p>`;
+      $("#apRes").innerHTML = `<svg class="done-mark" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54" fill="none" stroke-width="5"/><path d="M38 62 L54 78 L84 46" fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h3>اعتُمد الميثاق</h3><p>انحفظت الوثيقة المعتمدة، وتجدها في تسجيل المتطوع.</p>`;
       $("#modalActions").innerHTML = `<span class="grow"></span><button class="btn btn-line" type="button" id="apShow">إظهار الوثيقة</button><button class="btn btn-primary" type="button" id="apDone">تم</button>`;
       await reload();
       $("#apDone").onclick = () => { closeModal(); viewRegs(); };
@@ -403,13 +401,12 @@
   }
   const PL_DEF = { mainField: "", subField: "", hourValue: "", coordinator: "", coordinatorPhone: "", orgBenefits: "", level: "عام", participation: "جماعي", urgent: false, publishNow: true, publishDate: "", remote: false,
     volunteerType: "الكل", ageFrom: "", ageTo: "", disability: "مناسبة للجميع", disabilityTypes: "", tasks: "", languages: "العربية", interview: "لا", extraReqs: "", volBenefits: "", support: "", supervisor: "", waitlist: "", videoUrl: "", govPartner: false };
-  let P = null, tplFile = null;
+  let P = null;
   function editProgram(id) {
     $("#view").onclick = null;
     const src = D.programs.find((p) => p.id === id);
     P = JSON.parse(JSON.stringify(src || { kind: "program", state: "مغلق", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", days: [], timeFrom: "", timeTo: "", hours: "", seats: "", gender: "الكل", employerSig: false, extras: [], questions: [] }));
     P.platform = Object.assign({}, PL_DEF, P.platform || {});
-    tplFile = null;
     drawEditor();
     $("#dock").hidden = false; $("#dockCount").textContent = P.id ? "تعديل البرنامج" : "برنامج جديد";
     $("#dockBack").onclick = () => { $("#dock").hidden = true; viewPrograms(); };
@@ -428,7 +425,6 @@
     P.platform = Object.assign({}, PL_DEF, P.platform || {});
     P.roles = g && g.roles.length ? JSON.parse(JSON.stringify(g.roles)) : [ROLE_DEF()];
     P.geo = P.geo || { lat: "", lng: "", radius: 150, label: "" };
-    tplFile = null;
     drawEditor();
     $("#dock").hidden = false; $("#dockCount").textContent = P.id ? "تعديل المشروع" : "مشروع جديد";
     $("#dockBack").onclick = () => { $("#dock").hidden = true; (PJ.back || (() => go("projects")))(); };
@@ -512,11 +508,10 @@
     if (badQ) { K.toast(badQ.label ? `أضف خيارات للسؤال: ${badQ.label}` : "في سؤال بلا نص"); return; }
     const b = $("#dockSave"); b.disabled = true; b.textContent = "جار الحفظ…";
     try {
-      const link = ($("#pTplLink") || {}).value || "";
       const out = Object.assign({}, P); ["seatsLeft", "used", "inviteLink"].forEach((k) => delete out[k]);
       if (out.geo && out.geo.lat === "") out.geo = null;
       out.roles = (out.roles || []).filter((r) => r.title || r.count || r.tasks); // دور فارغ لا يُرسل
-      const r = await call("projectSave", { project: out, template: tplFile, templateLink: link.trim(), charterId: ($("#pCharter") || {}).value || "" });
+      const r = await call("projectSave", { project: out, charterId: ($("#pCharter") || {}).value || "" });
       K.toast(r.limited ? "حُفظ النطاق وتأكيد المنتصف (باقي الحقول بعد التعميد عبر الإدارة)" : "حُفظ المشروع");
       $("#dock").hidden = true;
       (PJ.saved || ((id) => ADM.open.project(id)))(r.id);
@@ -561,12 +556,7 @@
         <div class="rep" id="qList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="qAdd" style="margin-top:12px">${ic.plus}إضافة سؤال</button></div>
       <div class="card"><h2 class="card-title">الميثاق</h2><div class="grid">
         <label class="toggle"><span class="t">توقيع صاحب العمل لغير السعوديين<small>غير السعودي يكتب جوال صاحب العمل، ويوصله رابط على الواتساب يوقّع منه إلكترونيا</small></span><input type="checkbox" id="pEmp" ${P.employerSig ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
-        <div class="field"><span class="field-label">قالب الميثاق</span>
-          ${fld("pCharter", "ميثاق من مكتبة المواثيق", `<select class="select" id="pCharter"><option value="">— بلا (الافتراضي أو الملف المرفوع أدناه)</option>${(D.charters || []).map((c) => `<option value="${esc(c.id)}" ${P.charterId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`, "المكتبة تُدار من «الإعدادات الرئيسية ← المواثيق». رفع ملف أو رابط يلغي هذا الاختيار.")}
-          <p class="hint" style="margin-bottom:6px">${P.templateName ? `القالب الحالي: <strong style="font-weight:500;color:var(--ink)">${esc(P.templateName)}</strong>` : "لا يوجد قالب خاص، يُستخدم القالب الافتراضي."}</p>
-          <label class="drop"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg><span id="tplName">ارفع ملف Word (.docx) ${P.templateName ? "لاستبداله" : ""}</span><input type="file" id="pTpl" hidden accept=".docx,.doc,.odt,.rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"></label>
-          ${fld("pTplLink", "أو رابط ملف Google Docs", inp("pTplLink", "", 'dir="ltr" placeholder="https://docs.google.com/document/d/..."'))}
-        </div>
+        ${fld("pCharter", "ميثاق من مكتبة المواثيق", `<select class="select" id="pCharter"><option value="">— الميثاق الافتراضي</option>${(D.charters || []).map((c) => `<option value="${esc(c.id)}" ${P.charterId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`, "تكتب المواثيق وتعدّلها من «الإعدادات الرئيسية ← المواثيق».")}
         <div><p class="field-label" style="margin:0 0 8px">الأماكن اللي تكتبها في القالب <small class="hint" style="display:inline">اضغط للنسخ</small></p>${phChips()}</div>
         ${P.id ? '<div><button class="btn btn-line btn-icon" type="button" id="tplPrev">' + ic.doc + "معاينة الميثاق ببيانات تجريبية</button></div>" : ""}
       </div></div></div>`;
@@ -601,7 +591,6 @@
     if ($("#pImgRm")) $("#pImgRm").onclick = () => { readEditor(); P.image = ""; drawEditor(); };
     $("#exAdd").onclick = () => { readEditor(); P.extras.push({ k: "", v: "" }); drawExtras(); $$("#exList .rep-item:last-child input")[0].focus(); };
     $("#qAdd").onclick = () => { readEditor(); P.questions.push({ id: "q" + Math.random().toString(36).slice(2, 7), label: "", type: "text", required: false, options: [] }); drawQs(); $$("#qList .rep-item:last-child input")[0].focus(); };
-    $("#pTpl").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; tplFile = { name: f.name, mime: f.type || "application/vnd.openxmlformats-officedocument.wordprocessingml.document", b64: T.dataToB64(await T.readAsDataURL(f)) }; $("#tplName").textContent = "سيُرفع عند الحفظ: " + f.name; };
     if ($("#tplPrev")) $("#tplPrev").onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true;
       try { const f = await call("previewTemplate", { programId: P.id }); const u = URL.createObjectURL(T.b64ToBlob(f.b64, f.mime)); modal("معاينة الميثاق", `<iframe class="pdf-frame" src="${u}" title="معاينة"></iframe>`, `<span class="grow"></span><a class="btn btn-primary btn-icon" href="${u}" download="${esc(f.name)}">${ic.down}تنزيل</a>`, { wide: true }); }
@@ -719,13 +708,12 @@
     if (badQ) { K.toast(badQ.label ? `أضف خيارات للسؤال: ${badQ.label}` : "في سؤال بلا نص"); return; }
     const b = $("#dockSave"); b.disabled = true; b.textContent = "جار الحفظ…";
     try {
-      const link = ($("#pTplLink") || {}).value || "";
       const out = Object.assign({}, P); delete out.seatsLeft; delete out.used;
-      const r = await call("saveProgram", { program: out, template: tplFile, templateLink: link.trim(), charterId: ($("#pCharter") || {}).value || "" });
+      const r = await call("saveProgram", { program: out, charterId: ($("#pCharter") || {}).value || "" });
       await reload();
       const sp = T.splitPeriods(P);
       if (sp.over) K.toast(`حُفظ البرنامج. تنبيه: تجاوز الحد اليومي (${toAr(sp.limit)} ساعات)، فقُسّم في منصة التطوع إلى ${nPeriods(sp.n)}: ${sp.periods.map((x) => x.name).join("، ")}`, 6500);
-      else K.toast(tplFile || link ? "حُفظ البرنامج ورُفع القالب" : "حُفظ البرنامج");
+      else K.toast("حُفظ البرنامج");
       editProgram(r.id);
     } catch (e) { K.toast(e.message, 4200); }
     finally { b.disabled = false; b.textContent = "حفظ"; }
@@ -1118,7 +1106,7 @@
   }
 
   Object.assign(VIEWS, { regs: viewRegs, volunteers: viewVolunteers, programs: viewPrograms, platform: viewPlatform, supervisors: viewSupervisors, settings: viewSettings });
-  $("#outBtn").onclick = logout;
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-logout]")) logout(); });
 
   // واجهة مشتركة لملفات الأجزاء (portal.js وما بعده)
   const ADM = window.ADM = {

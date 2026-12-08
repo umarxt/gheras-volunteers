@@ -1,5 +1,5 @@
 // الهيكل الجديد للوحة الإدارة: قائمة جانبية على الكمبيوتر، وشريط سفلي مع «المزيد» على الجوال.
-// يستمع لحدث gheras:nav من admin.js ولا يغيّر منطق التبويبات.
+// يستمع لحدث gheras:nav من admin.js ولا يغيّر منطق التبويبات. أزرار [data-logout] يعالجها admin.js.
 (function () {
   "use strict";
   const IC = {
@@ -112,6 +112,5 @@
     sheet.innerHTML = s + "</div>";
     document.body.dataset.tab = cur;
   }
-  document.addEventListener("click", (e) => { if (e.target.closest("[data-logout]")) { const o = document.getElementById("outBtn"); if (o) o.click(); } });
   document.addEventListener("gheras:nav", (e) => sync(e.detail.tabs, e.detail.tab, e.detail.me, e.detail.badges, e.detail.kids));
 })();

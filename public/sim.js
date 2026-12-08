@@ -2,7 +2,7 @@
    تظهر فقط إذا رد الخادم على simGet (يرفضه في الإنتاج). */
 (function () {
   "use strict";
-  const T = window.TG; if (!T || !T.LIVE) return;
+  const T = window.TG; if (!T) return;
   const esc = T.esc;
   let S = null, open = false;
   const call = (a, d) => T.call(a, d || {});
