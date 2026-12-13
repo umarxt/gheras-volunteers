@@ -40,15 +40,15 @@
     return el;
   }
   function dismiss(el) { if (!el || el.classList.contains("out")) return; el.classList.add("out"); setTimeout(function () { el.remove(); }, reduced() ? 120 : 150); }
-  var OKRE = /وصل|سُجّل|تم |تمّ|حُفظ|حفظ|نُسخ|أرسلنا|يعطيك|حدّثنا|أكّدنا|رجّعناك|شكرا|تحدّث|اعتُمد|أُضيف|أضفنا|رُفع|تحديث/;
-  var WARNRE = /^(اختر|اكتب|أكّد|أكد|وقّع|راجع|أدخل|حدد|حدّد)|مطلوب|لازم|يجب|عندك تسجيل/;
-  var ERRRE = /تعذر|فشل|خطأ|غير صحيح|غير صالح|ما قدرنا|لا يمكن|انتهت|ما وصل|غير مسموح|غير متاح|مرفوض|ممنوع/;
+  var OKRE = /وصل|سُجّل|تم |تمّ|حُفظ|حفظ|نُسخ|أرسلنا|أُرسل|أرسل|يعطيك|حدّثنا|أكّدنا|رجّعناك|شكرا|تحدّث|اعتُمد|عُمّد|عُيّن|اختير|أُضيف|أضفنا|رُفع|تحديث|أُعيد|أُزيل|حُذف|سُكّن|فُتح|صُدّر|جاهز|حُدد|وُلّدت|أُخذ/;
+  var WARNRE = /^(اختر|اكتب|أكّد|أكد|وقّع|راجع|أدخل|حدد|حدّد)|مطلوب|لازم|يجب|عندك تسجيل|لديك تسجيل|^نعتذر/;
+  var ERRRE = /تعذر|فشل|خطأ|غير صحيح|غير صالح|ما قدرنا|لا يمكن|انتهت|ما وصل|غير مسموح|غير متاح|مرفوض|ممنوع|غير موجود|نعتذر|لا يُقبل/;
   function infer(msg, ms) {
     msg = String(msg || "");
     if (ERRRE.test(msg)) return "error";
     if (WARNRE.test(msg)) return "warn";
     if (OKRE.test(msg)) return "success";
-    return ms >= 4000 ? "error" : "info";
+    return "info"; // غير المعروف إشعار عادي يختفي وحده (كان يُعامل خطأ ثابتا بعلامة ×)
   }
   window.showToast = showToast;
 
@@ -268,7 +268,7 @@
   document.addEventListener("click", guardClose, true);
   document.addEventListener("keydown", guardClose, true);
   document.addEventListener("click", function (e) {
-    var t = e.target.closest("[data-tab]"); if (!t || bypass) return;
+    var t = e.target.closest("button[data-tab], a[data-tab]"); if (!t || bypass) return;
     if (viewDirty && $("#dock") && !$("#dock").hidden) {
       e.stopImmediatePropagation(); e.preventDefault();
       confirmDlg("مغادرة بدون حفظ؟", "فيه تعديلات ما انحفظت في هذه الصفحة.", "غادر بدون حفظ", "ابقَ هنا", true).then(function (y) { if (y) { viewDirty = false; bypass = true; t.click(); bypass = false; } });

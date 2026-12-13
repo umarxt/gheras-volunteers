@@ -42,25 +42,41 @@
   K.theme.init();
   if (!T.LIVE) $("#gateSub").innerHTML = 'العقود والبرامج والمشرفون والإعدادات<br><span class="mode-pill">وضع التجربة — الرمز 1234</span>';
   // رمز الإدارة (المرحلة الأولى) أو الجوال/الهوية لأصحاب الحسابات (رمز تحقق على الواتساب أو البريد)
-  const looksLikeLogin = (v) => /^\d{9,10}$/.test(T.toEn(v).replace(/[\s-]/g, ""));
+  // الجوال بأي صيغة (05… أو 5… أو 966… أو +966…) أو رقم الهوية
+  const normLogin = (v) => { let d = T.toEn(v).replace(/\D/g, ""); if (/^009665\d{8}$/.test(d)) d = d.slice(2); if (/^9665\d{8}$/.test(d)) return "0" + d.slice(3); if (/^5\d{8}$/.test(d)) return "0" + d; return d; };
+  const looksLikeLogin = (v) => /^[+\d\s-]{9,16}$/.test(T.toEn(v).trim()) && /^(05\d{8}|[12]\d{9})$/.test(normLogin(v));
   function setMe(r) { ME = Object.assign({ name: "", roles: [], kind: "" }, r.me || {}); ROLE = isAdmin() ? "admin" : "uploader"; }
   K.portalGate({
     emptyMsg: "أدخل رمز الدخول أو جوالك",
     verify: async (val) => {
-      if (looksLikeLogin(val)) return otpFlow(T.toEn(val).replace(/\D/g, ""));
+      if (looksLikeLogin(val)) return otpFlow(normLogin(val));
       try { const r = await T.call("adminLogin", { admin: val, siteUrl: location.href }); CODE = val; SESS = ""; setMe(r); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
     },
     onEnter: async () => { try { if (CODE) sessionStorage.setItem(SK, CODE); } catch (e) {} await enter(); }
   });
+  const otpWhere = (st) => st.failed ? st.failed
+    : st.to ? `أرسلنا رمز التحقق ${st.channel === "whatsapp" ? "على الواتساب إلى" : "إلى بريدك"} <bdi dir="ltr">${esc(st.to)}</bdi>. قد يتأخر وصوله دقيقة.`
+    : "إذا كان الرقم مسجلا في حسابات المنصة، يصلك رمز التحقق على الواتساب أو البريد.";
   async function otpFlow(login) {
     let st;
     try { st = await T.call("otpStart", { login }); } catch (e) { return { ok: false, error: e.message }; }
     return new Promise((resolve) => {
-      const where = st.to ? `أرسلنا رمز التحقق ${st.channel === "whatsapp" ? "على الواتساب" : "إلى بريدك"} <bdi dir="ltr">${esc(st.to)}</bdi>.` : "إذا كان الرقم مسجلا في حسابات المنصة، يصلك رمز التحقق على الواتساب أو البريد.";
-      modal("رمز التحقق", `<p class="lead" style="margin:0 0 14px">${where}</p>
+      modal("رمز التحقق", `<p class="lead" style="margin:0 0 14px" id="otpWhere">${otpWhere(st)}</p>
         ${st.testCode ? `<p class="hint" style="margin:0 0 12px"><span class="mode-pill">بيئة الاختبار — الرمز ${esc(st.testCode)}</span></p>` : ""}
-        <div class="field"><label for="otpCode">الرمز</label><input class="input" id="otpCode" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></div><p class="form-msg" id="otpMsg" role="alert"></p>`,
+        <div class="field"><label for="otpCode">الرمز</label><input class="input" id="otpCode" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></div><p class="form-msg" id="otpMsg" role="alert"></p>
+        <div class="row-actions" style="margin-top:6px"><button class="btn btn-ghost btn-sm" type="button" id="otpAgain" disabled>إعادة الإرسال <span id="otpWait"></span></button>${st.canEmail ? '<button class="btn btn-ghost btn-sm" type="button" id="otpMail">أرسله إلى بريدي</button>' : ""}</div>`,
         `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="otpGo">دخول</button>`);
+      // إعادة الإرسال بعد ٣٠ ثانية (نفس الرمز، فلا تبطل رسالة متأخرة)
+      let left = 30, tm = null;
+      const tick = () => { const b = $("#otpAgain"); if (!b) { clearInterval(tm); return; } left--; $("#otpWait").textContent = left > 0 ? "(" + toAr(left) + ")" : ""; b.disabled = left > 0; if (left <= 0) clearInterval(tm); };
+      tm = setInterval(tick, 1000); tick();
+      const again = async (via, b) => {
+        b.disabled = true;
+        try { st = await T.call("otpStart", { login, via }); $("#otpWhere").innerHTML = otpWhere(st); $("#otpMsg").textContent = ""; left = 31; clearInterval(tm); tm = setInterval(tick, 1000); tick(); }
+        catch (e) { $("#otpMsg").textContent = e.message; b.disabled = false; }
+      };
+      $("#otpAgain").onclick = (e) => again("", e.currentTarget);
+      if ($("#otpMail")) $("#otpMail").onclick = (e) => again("email", e.currentTarget);
       onModalClose = () => resolve({ ok: false, error: "لم يكتمل الدخول" });
       const go = async () => {
         const code = T.toEn($("#otpCode").value).replace(/\D/g, "");
@@ -141,7 +157,8 @@
     VIEWS[t]();
     if (changed) window.scrollTo(0, 0);
   }
-  document.addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) go(b.dataset.tab); });
+  // أزرار التبويب فقط (الصفحة نفسها تحمل data-tab للتبويب الحالي، فلا تُعامل نقرة داخل المحتوى كتنقّل)
+  document.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab], a[data-tab]"); if (b) go(b.dataset.tab); });
 
   // ===================== العقود =====================
   const STAT_LIST = [["", "الكل", "var(--accent)"], [S_.PENDING, "بانتظار الاعتماد", "var(--st-pending)"], [S_.EMPLOYER, "بانتظار صاحب العمل", "var(--st-employer)"], [S_.CHANGES, "مطلوب تعديل", "var(--st-changes)"], [S_.APPROVED, "معتمد", "var(--st-approved)"], [S_.REJECTED, "مرفوض", "var(--danger)"]];
@@ -222,6 +239,7 @@
     const docs = [];
     docs.push(`<button class="btn btn-line btn-sm btn-icon" type="button" data-file="draft">${ic.doc}الميثاق بتوقيع المتطوع</button>`);
     if (r.hasEmployerFile) docs.push(`<button class="btn btn-line btn-sm btn-icon" type="button" data-file="employer">${ic.doc}وثيقة صاحب العمل</button>`);
+    if (r.hasPlatformProof) docs.push(`<button class="btn btn-line btn-sm btn-icon" type="button" data-file="platformProof">${ic.doc}إثبات التسجيل في منصة العمل التطوعي</button>`);
     if (r.hasFinal) docs.push(`<button class="btn btn-ok btn-sm btn-icon" type="button" data-file="final">${ic.doc}إظهار الوثيقة المعتمدة</button>`);
     const notes = [];
     if (r.status === S_.CHANGES && r.note) notes.push(`<div class="note-box"><strong>ملاحظة التعديل المرسلة</strong>${esc(r.note)}</div>`);
@@ -402,12 +420,20 @@
     return h;
   }
   const PL_DEF = { mainField: "", subField: "", hourValue: "", coordinator: "", coordinatorPhone: "", orgBenefits: "", level: "عام", participation: "جماعي", urgent: false, publishNow: true, publishDate: "", remote: false,
-    volunteerType: "الكل", ageFrom: "", ageTo: "", disability: "مناسبة للجميع", disabilityTypes: "", tasks: "", languages: "العربية", interview: "لا", extraReqs: "", volBenefits: "", support: "", supervisor: "", waitlist: "", videoUrl: "", govPartner: false };
+    volunteerType: "الكل", ageFrom: "", ageTo: "", disability: "مناسبة للجميع", disabilityTypes: "", tasks: "", languages: "العربية", interview: "لا", extraReqs: "", volBenefits: "", support: "", supervisor: "", waitlist: "", videoUrl: "" };
+  // نصوص مقترحة تُعبّأ تلقائيا إذا كانت الخانة فارغة، ويعدّلها مدير المشروع
+  const PL_TEXT = {
+    extraReqs: "البذل والعطاء، والالتزام بالمواعيد والحضور، وحسن التعامل مع الأطفال وأولياء أمورهم، والمحافظة على خصوصية المستفيدين وصورهم، والالتزام بأنظمة الجمعية وقيمها وميثاق التطوع.",
+    volBenefits: "ساعات تطوعية موثقة في المنصة الوطنية للعمل التطوعي، وشهادة خبرة تطوعية من الجمعية، واكتساب مهارات العمل مع الأطفال والعمل ضمن فريق، والمساهمة في أثر مجتمعي مستدام.",
+    support: "تهيئة وتدريب قبل بدء الفرصة، وإشراف ومتابعة طوال الفترة، وتوفير الأدوات والمواد اللازمة للمهام، وتكريم المتميزين في ختام البرنامج."
+  };
+  // تصنيف البرنامج: الفئات المستفيدة، ولكل فئة حجم (صغرى/كبرى) وجنس
+  const AUD_DEF = { children: { name: "الأطفال", genders: ["بنين", "بنات", "الكل"] }, workers: { name: "العاملون مع الطفل", genders: ["رجال", "نساء", "الكل"] }, orgs: { name: "المؤسسات والجهات", genders: [] } };
   let P = null, tplFile = null;
   function editProgram(id) {
     $("#view").onclick = null;
     const src = D.programs.find((p) => p.id === id);
-    P = JSON.parse(JSON.stringify(src || { kind: "program", state: "مغلق", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", days: [], timeFrom: "", timeTo: "", hours: "", seats: "", gender: "الكل", employerSig: false, extras: [], questions: [] }));
+    P = JSON.parse(JSON.stringify(src || { kind: "program", state: "مغلق", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", days: [], timeFrom: "", timeTo: "", hours: "", seats: "", gender: "الكل", employerSig: true, extras: [], questions: [] }));
     P.platform = Object.assign({}, PL_DEF, P.platform || {});
     tplFile = null;
     drawEditor();
@@ -417,16 +443,24 @@
   }
   // ——— المشروع (المرحلة الثانية): نفس المحرر مع ساعات الأيام والأدوار والنطاق الجغرافي ———
   let PJ = null; // { g: رد projectGet أو null, back, saved }
-  const ROLE_DEF = () => ({ title: "", count: "", hours: "", tasks: "", transport: "", meal: "", costBasis: "day", childContact: false, hourRate: "" });
+  const ROLE_DEF = () => ({ title: "", count: "", dailyHours: "all", days: "", hours: "", tasks: "", transport: "", meal: "", costBasis: "day", childContact: false, hourRate: "" });
+  const ROLE_TASKS_PH = "مثال: استقبال الأطفال عند الوصول وتسجيل حضورهم، وتقسيمهم إلى مجموعات، وتنفيذ فقرات البرنامج اليومية وفق الدليل، ومتابعة سلامتهم أثناء الأنشطة، وتسليمهم لأولياء أمورهم في نهاية اليوم، ورفع ملاحظة يومية لمدير المشروع.";
+  const policy = () => ((PJ && PJ.g && PJ.g.policy) || (PJ && PJ.policy) || {});
+  const rolePolicy = () => policy().rolePolicy || {};
+  const audDef = () => policy().audience || AUD_DEF;
+  const setP = (v) => v !== "" && v != null; // قيمة محددة في السياسة
   const COST_BASIS = [["day", "عن كل يوم حضور"], ["hour", "عن كل ساعة"], ["month", "شهريا"], ["program", "للبرنامج كاملا"]];
   function editProject(g, opts) {
     $("#view").onclick = null;
     PJ = Object.assign({ g }, opts || {});
     const src = g ? g.project : null;
-    P = JSON.parse(JSON.stringify(src || { kind: "project", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", gender: "الكل", employerSig: false, extras: [], questions: [], schedule: [], geo: null, midCheck: false, gherasProgram: "", size: "" }));
-    P.kind = "project";
+    P = JSON.parse(JSON.stringify(src || { kind: "project", name: "", desc: "", image: "", location: "", startDate: "", endDate: "", gender: "الكل", employerSig: true, extras: [], questions: [], schedule: [], geo: null, midCheck: false, gherasProgram: "", size: "", audience: [] }));
+    P.kind = "project"; P.employerSig = true;
+    P.audience = Array.isArray(P.audience) ? P.audience : [];
     P.platform = Object.assign({}, PL_DEF, P.platform || {});
-    P.roles = g && g.roles.length ? JSON.parse(JSON.stringify(g.roles)) : [ROLE_DEF()];
+    Object.keys(PL_TEXT).forEach((k) => { if (!P.platform[k]) P.platform[k] = PL_TEXT[k]; });
+    if (!P.platform.supervisor) P.platform.supervisor = (g && g.manager && g.manager.name) || (!g && ME.roles.includes("pm") ? ME.name : "") || "";
+    P.roles = g && g.roles.length ? JSON.parse(JSON.stringify(g.roles)).map((r) => Object.assign(r, { _done: !!(r.title && r.count && r.tasks) })) : [ROLE_DEF()];
     P.geo = P.geo || { lat: "", lng: "", radius: 150, label: "" };
     tplFile = null;
     drawEditor();
@@ -452,61 +486,206 @@
     }
     return { n, h: Math.round(h * 100) / 100, max };
   }
+  // ساعات كل يوم دوام بالترتيب (لحساب ساعات الدور)
+  function schedSessions() {
+    const by = {}, out = []; (P.schedule || []).forEach((x) => (by[x.day] = x));
+    if (!P.startDate || !P.endDate || P.endDate < P.startDate) return out;
+    for (let d = new Date(P.startDate + "T12:00:00Z"), i = 0; d <= new Date(P.endDate + "T12:00:00Z") && i < 800; d.setUTCDate(d.getUTCDate() + 1), i++) {
+      const x = by[d.getUTCDay()]; if (x && Number(x.hours) > 0) out.push(Number(x.hours));
+    }
+    return out;
+  }
+  const wholeNum = (v) => { const t = T.toEn(String(v == null ? "" : v)).trim(); return /^\d+$/.test(t) ? Number(t) : NaN; };
+  // ساعات الدور: ساعاته في اليوم (أو كل ساعات اليوم) × أيامه الأولى من أيام الدوام
+  function roleHoursOf(r) {
+    const ss = schedSessions(); if (!ss.length) return 0;
+    const days = r.days === "" || r.days == null ? ss.length : wholeNum(r.days);
+    if (!(days >= 1)) return 0;
+    const daily = r.dailyHours === "all" || r.dailyHours === "" || r.dailyHours == null ? Infinity : wholeNum(r.dailyHours);
+    return Math.round(ss.slice(0, days).reduce((a, h) => a + Math.min(h, daily), 0) * 100) / 100;
+  }
   function drawSched() {
     const box = $("#pSchedSum"); if (!box) return;
     const t = schedTotals();
-    const lim = P.platform.govPartner ? T.LIMITS.govDay : T.LIMITS.day;
+    const lim = T.LIMITS.day;
     const over = (P.schedule || []).filter((x) => Number(x.hours) > lim);
     let h = t ? `<p class="hint" style="color:var(--green)">${toAr(t.n)} يوم دوام، مجموعها ${toAr(t.h)} ساعة للمتطوع.</p>` : '<p class="hint">حدد تاريخ البداية والنهاية والأيام، ونحسب أيام الدوام وساعاتها.</p>';
     if (over.length) h += `<div class="split-alert"><strong>تجاوز حد المنصة اليومي (${toAr(lim)} ساعات)</strong><span>${over.map((x) => T.DAYS[x.day] + " " + toAr(x.hours) + " ساعات").join("، ")}. تُقسم في واجهة منصة التطوع إلى فترات.</span></div>`;
     box.innerHTML = h;
   }
+  // التكلفة حسب السياسة (الإعدادات)، وما لم تحدده السياسة يكتبه مدير المشروع
+  function roleCost(r) {
+    const pol = rolePolicy(), pick = (k) => Number(setP(pol[k]) ? pol[k] : r[k]) || 0;
+    const basis = setP(pol.transport) || setP(pol.meal) ? pol.costBasis || "day" : r.costBasis || "day";
+    const hours = roleHoursOf(r), ss = schedSessions(), days = r.days === "" || r.days == null ? ss.length : wholeNum(r.days) || 0;
+    const per = (v) => (basis === "hour" ? v * hours : basis === "day" ? v * days : basis === "month" ? v * Math.max(1, Math.ceil(days / 22)) : v);
+    const rate = pick("hourRate"), each = rate * hours + per(pick("transport")) + per(pick("meal"));
+    return { rate, transport: pick("transport"), meal: pick("meal"), basis, hours, days, each: Math.round(each * 100) / 100, total: Math.round(each * (wholeNum(r.count) || 0) * 100) / 100 };
+  }
+  const money = (v) => toAr(Math.round(v * 100) / 100) + " ريال";
+  const basisText = (b) => (COST_BASIS.find((x) => x[0] === b) || COST_BASIS[0])[1];
+  function roleSummaryLine(r) {
+    const c = roleCost(r), bits = [];
+    bits.push(toAr(wholeNum(r.count) || 0) + " متطوع");
+    bits.push(r.dailyHours === "all" || !r.dailyHours ? "كل ساعات البرنامج" : T.arCount(Number(r.dailyHours), T.W_HOUR) + " في اليوم");
+    if (c.days) bits.push(toAr(c.days) + (c.days > 2 && c.days < 11 ? " أيام" : " يوما"));
+    if (c.hours) bits.push(T.arCount(c.hours, T.W_HOUR) + " للمتطوع");
+    if (c.each) bits.push("التكلفة التقديرية " + money(c.each) + " للمتطوع");
+    return bits.join("، ");
+  }
   function drawRoles() {
-    $("#roleList").innerHTML = P.roles.map((r, i) => `<div class="rep-item role-item">
-      <div class="rep-line"><input class="input" data-rl="title" data-i="${i}" placeholder="اسم الدور (مثل: ميسّر)" value="${esc(r.title)}" aria-label="اسم الدور">
-        <button class="icon-btn" type="button" data-rlrm="${i}" aria-label="حذف الدور">${ic.trash}</button></div>
-      <div class="grid grid-3" style="margin-top:10px">
-        ${fld("rlc" + i, "العدد", `<input class="input" id="rlc${i}" data-rl="count" data-i="${i}" inputmode="numeric" dir="ltr" value="${esc(r.count)}">`)}
-        ${fld("rlh" + i, "الساعات خلال البرنامج", `<input class="input" id="rlh${i}" data-rl="hours" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.hours)}" placeholder="كل ساعات البرنامج">`)}
-        ${fld("rlb" + i, "أساس التكلفة", `<select class="select" id="rlb${i}" data-rl="costBasis" data-i="${i}">${COST_BASIS.map(([v, t]) => `<option value="${v}" ${r.costBasis === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
-        ${fld("rlt" + i, "تكلفة النقل (ريال)", `<input class="input" id="rlt${i}" data-rl="transport" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.transport || "")}">`)}
-        ${fld("rlm" + i, "تكلفة الإعاشة (ريال)", `<input class="input" id="rlm${i}" data-rl="meal" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.meal || "")}">`)}
-        ${fld("rlr" + i, "أجر الساعة (ريال)", `<input class="input" id="rlr${i}" data-rl="hourRate" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.hourRate || "")}" placeholder="حسب جدول البرنامج">`, "يُضرب في الساعات المعتمدة في المسير")}
+    const ss = schedSessions(), maxDay = Math.ceil(ss.reduce((a, h) => Math.max(a, h), 0)), pol = rolePolicy();
+    const polCost = setP(pol.hourRate) || setP(pol.transport) || setP(pol.meal);
+    $("#roleList").innerHTML = P.roles.map((r, i) => {
+      const head = `<div class="role-head"><strong>الدور ${toAr(i + 1)}${r.title ? ": " + esc(r.title) : ""}</strong><span class="grow"></span>${r._done ? `<button class="btn btn-ghost btn-sm" type="button" data-rledit="${i}">تعديل</button>` : ""}<button class="icon-btn" type="button" data-rlrm="${i}" aria-label="حذف الدور">${ic.trash}</button></div>`;
+      if (r._done) return `<div class="rep-item role-item done" data-ri="${i}">${head}<p class="hint" style="margin:6px 0 0">${roleSummaryLine(r)}</p>${r.tasks ? `<p class="role-tasks">${esc(r.tasks)}</p>` : ""}${r.childContact ? '<span class="chip warn">تعامل مباشر مع الأطفال</span>' : ""}${r.taken ? `<p class="hint" style="margin-top:6px">مسجل فيه ${toAr(r.taken)}</p>` : ""}</div>`;
+      const dh = r.dailyHours == null || r.dailyHours === "" ? "all" : String(r.dailyHours);
+      const hOpts = `<option value="all" ${dh === "all" ? "selected" : ""}>كل ساعات البرنامج</option>` + Array.from({ length: maxDay }, (_, k) => k + 1).map((n) => `<option value="${n}" ${dh === String(n) ? "selected" : ""}>${toAr(n)} ${n === 1 ? "ساعة" : n === 2 ? "ساعتان" : n <= 10 ? "ساعات" : "ساعة"}</option>`).join("");
+      const c = roleCost(r);
+      const costs = polCost
+        ? `<div class="note-box" style="margin:10px 0 0"><strong>التكاليف حسب سياسة الجمعية</strong>${[setP(pol.hourRate) ? "أجر الساعة " + money(Number(pol.hourRate)) : "", setP(pol.transport) ? "النقل " + money(Number(pol.transport)) + " " + basisText(c.basis) : "", setP(pol.meal) ? "الإعاشة " + money(Number(pol.meal)) + " " + basisText(c.basis) : ""].filter(Boolean).join("، ")}</div>`
+        : `<div class="grid grid-2" style="margin-top:10px">
+          ${fld("rlr" + i, "أجر الساعة (ريال)", `<input class="input" id="rlr${i}" data-rl="hourRate" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.hourRate || "")}">`)}
+          ${fld("rlb" + i, "أساس تكلفة النقل والإعاشة", `<select class="select" id="rlb${i}" data-rl="costBasis" data-i="${i}">${COST_BASIS.map(([v, t]) => `<option value="${v}" ${r.costBasis === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}
+          ${fld("rlt" + i, "تكلفة النقل (ريال)", `<input class="input" id="rlt${i}" data-rl="transport" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.transport || "")}">`)}
+          ${fld("rlm" + i, "تكلفة الإعاشة (ريال)", `<input class="input" id="rlm${i}" data-rl="meal" data-i="${i}" inputmode="decimal" dir="ltr" value="${esc(r.meal || "")}">`)}
+        </div><p class="hint" style="margin:4px 0 0">لم تُحدد سياسة المكافآت بعد في الإعدادات، فاكتب التكاليف يدويا.</p>`;
+      return `<div class="rep-item role-item" data-ri="${i}">${head}
+      <div class="grid grid-2" style="margin-top:10px">
+        ${fld("rln" + i, "اسم الدور", `<input class="input" id="rln${i}" data-rl="title" data-i="${i}" placeholder="مثل: ميسّر" value="${esc(r.title)}">`)}
+        ${fld("rlc" + i, "عدد المتطوعين", `<input class="input" id="rlc${i}" data-rl="count" data-i="${i}" data-int="1" inputmode="numeric" dir="ltr" value="${esc(r.count)}" placeholder="مثل: ١٠">`)}
+        ${fld("rlh" + i, "ساعات الدور في اليوم", `<select class="select" id="rlh${i}" data-rl="dailyHours" data-i="${i}">${hOpts}</select>`, maxDay ? "" : "حدد أيام الدوام وساعاتها أعلاه لتظهر الخيارات")}
+        ${fld("rld" + i, "عدد أيام الدور", `<input class="input" id="rld${i}" data-rl="days" data-i="${i}" data-int="1" inputmode="numeric" dir="ltr" value="${esc(r.days === "" || r.days == null ? (ss.length || "") : r.days)}">`, ss.length ? `من ١ إلى ${toAr(ss.length)} (أيام الدوام في المشروع)` : "")}
       </div>
-      <textarea class="textarea" data-rl="tasks" data-i="${i}" placeholder="مهام الدور" style="min-height:70px;margin-top:10px" aria-label="مهام الدور">${esc(r.tasks)}</textarea>
+      ${costs}
+      <p class="hint role-est" data-est="${i}" style="margin:8px 0 0;color:var(--green)">${c.hours ? `ساعات الدور ${toAr(c.hours)} ساعة للمتطوع${c.each ? `، والتكلفة التقديرية ${money(c.each)} للمتطوع (${money(c.total)} للدور)` : ""}` : ""}</p>
+      ${fld("rlk" + i, "مهام الدور", `<textarea class="textarea" id="rlk${i}" data-rl="tasks" data-i="${i}" placeholder="${esc(ROLE_TASKS_PH)}" style="min-height:90px">${esc(r.tasks)}</textarea>`)}
       <label class="toggle" style="margin-top:10px"><span class="t">تعامل مباشر مع الأطفال<small>لا يُسكّن فيه متطوع حتى يستوفي متطلبات حماية الطفل المعتمدة</small></span><input type="checkbox" data-rl="childContact" data-i="${i}" ${r.childContact ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
       ${r.taken ? `<p class="hint" style="margin-top:6px">مسجل فيه ${toAr(r.taken)}</p>` : ""}
-    </div>`).join("") || '<p class="hint">أضف دورا واحدا على الأقل</p>';
-    $$("[data-rlrm]").forEach((b) => b.onclick = () => { readEditor(); P.roles.splice(+b.dataset.rlrm, 1); drawRoles(); });
+      <div class="row-actions" style="margin-top:12px"><button class="btn btn-primary btn-sm" type="button" data-rlsave="${i}">حفظ الدور</button></div>
+    </div>`; }).join("") || '<p class="hint">أضف دورا واحدا على الأقل</p>';
+    $$("[data-rlrm]").forEach((b) => b.onclick = () => { readEditor(); P.roles.splice(+b.dataset.rlrm, 1); drawRoles(); seatsSync(); });
+    $$("[data-rledit]").forEach((b) => b.onclick = () => { readEditor(); P.roles[+b.dataset.rledit]._done = false; drawRoles(); });
+    $$("[data-rlsave]").forEach((b) => b.onclick = () => { readEditor(); const i = +b.dataset.rlsave; if (checkRole(i, true)) { P.roles[i]._done = true; drawRoles(); seatsSync(); tasksSync(); K.toast("حُفظ الدور، ويُرسل مع المشروع عند الحفظ"); } });
+  }
+  // التحقق من دور: يعلّم الحقول الناقصة، ويرجع صحيح/خطأ
+  function checkRole(i, focus) {
+    const r = P.roles[i], ss = schedSessions(), item = $(`.role-item[data-ri="${i}"]`), bad = [];
+    const mark = (id, ok) => { const el = $("#" + id); if (el) el.classList.toggle("bad", !ok); if (!ok) bad.push(id); };
+    if (!item || r._done) return !!(r.title && wholeNum(r.count) >= 1 && r.tasks);
+    mark("rln" + i, !!r.title);
+    mark("rlc" + i, wholeNum(r.count) >= 1);
+    const d = r.days === "" || r.days == null ? ss.length : wholeNum(r.days);
+    mark("rld" + i, ss.length ? d >= 1 && d <= ss.length : true);
+    mark("rlk" + i, String(r.tasks || "").length >= 10);
+    if (bad.length && focus) { const el = $("#" + bad[0]); el.focus(); K.toast(bad[0].startsWith("rlc") || bad[0].startsWith("rld") ? "العدد يكون رقما صحيحا" : bad[0].startsWith("rlk") ? "اكتب مهام الدور بالتفصيل" : "اكتب اسم الدور"); }
+    return !bad.length;
+  }
+  // عدد المقاعد = مجموع أعداد الأدوار
+  const seatsOf = () => (P.roles || []).reduce((a, r) => a + (wholeNum(r.count) || 0), 0);
+  function seatsSync() { const el = $("#plSeats"); if (el) el.value = toAr(seatsOf()); }
+  // مهام المتطوع في المنصة: تُولّد من الأدوار ومهامها
+  function tasksFromRoles() {
+    const rs = (P.roles || []).filter((r) => r.title);
+    if (!rs.length) return "";
+    const clean = (t) => String(t || "").replace(/^مثال:\s*/, "").replace(/\s+/g, " ").trim().replace(/[.،]$/, "");
+    if (rs.length === 1) return `${rs[0].title}: ${clean(rs[0].tasks)}.`;
+    return "يشارك المتطوع في أحد الأدوار التالية حسب تسكينه:\n" + rs.map((r) => `- ${r.title}${wholeNum(r.count) ? ` (${toAr(wholeNum(r.count))})` : ""}: ${clean(r.tasks) || "مهام الدور حسب توجيه مدير المشروع"}.`).join("\n");
+  }
+  function tasksSync(force) {
+    const el = $("#plTasks"); if (!el) return;
+    if (force || !el.value.trim() || el.dataset.auto === "1") { el.value = tasksFromRoles(); el.dataset.auto = "1"; P.platform.tasks = el.value; }
+  }
+  function audienceHtml() {
+    const A = audDef(), by = {}; (P.audience || []).forEach((x) => (by[x.cat] = x));
+    return `<div class="field" data-f="pjAud"><span class="field-label">تصنيف البرنامج (الفئات المستفيدة)</span><p class="hint" style="margin:0 0 8px">اختر فئة أو أكثر، وحدد لكل فئة حجم المبادرة${Object.values(A).some((a) => a.genders.length) ? " والجنس" : ""}.</p><div class="aud-list">
+      ${Object.keys(A).map((k) => { const a = A[k], x = by[k]; return `<div class="aud-row${x ? " on" : ""}" data-cat="${k}">
+        <label class="toggle"><span class="t">${esc(a.name)}</span><input type="checkbox" data-aud="on" ${x ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <div class="aud-opts" ${x ? "" : "hidden"}>
+          <div class="seg aud-size" role="radiogroup" aria-label="حجم المبادرة">${[["صغرى", sapling], ["كبرى", tree]].map(([v, svg]) => `<label class="${x && x.size === v ? "checked" : ""}"><input type="radio" name="aud_s_${k}" value="${v}" ${x && x.size === v ? "checked" : ""}><span class="aud-ic" aria-hidden="true">${svg}</span>${v}</label>`).join("")}</div>
+          ${a.genders.length ? segH("aud_g_" + k, a.genders, x ? x.gender : "") : ""}
+        </div></div>`; }).join("")}
+    </div></div>`;
   }
   function projectCards() {
-    const G = P.geo || {}, progs = (PJ.g && PJ.g.gherasPrograms) || PJ.gherasPrograms || [], sizes = (PJ.g && PJ.g.sizes) || ["كبرى", "صغرى"];
+    const G = P.geo || {}, progs = (PJ.g && PJ.g.gherasPrograms) || PJ.gherasPrograms || [];
     return {
-      basics: `<div class="grid grid-2">${fld("pjProg", "برنامج غراس", `<select class="select" id="pjProg"><option value="">اختر</option>${progs.map((x) => `<option ${P.gherasProgram === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`, "يحدد توزيع المكافآت على البرامج في المسير")}
-        <div class="field"><span class="field-label">حجم المبادرة</span>${segH("pjSize", sizes, P.size)}<p class="hint">لسقف المكافآت لاحقا</p></div></div>`,
+      basics: `${fld("pjProg", "برنامج غراس", `<select class="select" id="pjProg"><option value="">اختر</option>${progs.map((x) => `<option ${P.gherasProgram === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`, "يحدد توزيع المكافآت على البرامج في المسير")}
+        ${audienceHtml()}`,
       times: `<div class="card"><h2 class="card-title">المكان وساعات الأيام</h2><div class="grid">
-        ${fld("pLoc", "المكان", inp("pLoc", P.location))}
+        ${fld("pLoc", "المكان", inp("pLoc", P.location, 'placeholder="مثل: مدارس المجد، حي نمار، الرياض"'))}
         <div class="grid grid-2">${fld("pStart", "تاريخ البداية", inp("pStart", P.startDate, 'type="date"'))}${fld("pEnd", "تاريخ النهاية", inp("pEnd", P.endDate, 'type="date"'))}</div>
         <div class="field"><span class="field-label">أيام الدوام وساعات كل يوم</span><p class="hint" style="margin:0 0 8px">مثل: الأحد إلى الثلاثاء ٤ ساعات، والأربعاء ٨. الساعات تحتسب من الموعد لا من وقت الوصول.</p><div class="sched" id="pSched">${schedRows()}</div></div>
         <div id="pSchedSum"></div>
-        <div class="field"><span class="field-label">الفئة</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}</div>
-        <label class="toggle"><span class="t">بالشراكة مع جهة حكومية<small>الحد يصير ${toAr(T.LIMITS.govDay)} ساعات يوميا و${toAr(T.LIMITS.govMonth)} ساعة شهريا</small></span><input type="checkbox" id="plGov" ${P.platform.govPartner ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <div class="field"><span class="field-label">جنس المتطوعين</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}<p class="hint">من يُقبل تسجيله متطوعا في المشروع.</p></div>
       </div></div>`,
-      roles: `<div class="card"><h2 class="card-title">الأدوار</h2><p class="hint" style="margin:-10px 0 14px">يرى المتطوع دوره ومهامه وساعاته وتكاليفه قبل أن يلتزم، وتنتقل كلها إلى ميثاقه.</p>
+      roles: `<div class="card"><h2 class="card-title">الأدوار</h2><p class="hint" style="margin:-10px 0 14px">يرى المتطوع دوره ومهامه وساعاته وتكاليفه قبل أن يلتزم، وتنتقل كلها إلى ميثاقه. أجر الساعة والنقل والإعاشة من سياسة الجمعية في الإعدادات.</p>
         <div class="rep" id="roleList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="roleAdd" style="margin-top:12px">${ic.plus}إضافة دور</button></div>`,
       attend: `<div class="card"><h2 class="card-title">الحضور</h2><div class="grid">
         <p class="hint" style="margin:0">يحضّر المتطوع بنفسه من رابطه داخل هذا النطاق فقط، من ${toAr(20)} دقيقة قبل الموعد إلى ${toAr(10)} دقائق بعده.</p>
-        <div class="grid grid-3">${fld("geoLat", "خط العرض", inp("geoLat", G.lat, 'inputmode="decimal" dir="ltr" placeholder="24.7136"'))}${fld("geoLng", "خط الطول", inp("geoLng", G.lng, 'inputmode="decimal" dir="ltr" placeholder="46.6753"'))}${fld("geoRad", "نصف القطر (متر)", inp("geoRad", G.radius, 'inputmode="numeric" dir="ltr"'))}</div>
-        ${fld("geoLabel", "وصف الموقع", inp("geoLabel", G.label, 'placeholder="مثل: مدرسة النرجس — البوابة الشمالية"'))}
+        <div class="field" data-f="geo"><label for="geoUrl">الصق الموقع من رابط Google</label><div class="rep-line"><input class="input" id="geoUrl" dir="ltr" placeholder="https://maps.app.goo.gl/…" style="flex:1"><button class="btn btn-line btn-sm" type="button" id="geoRead">قراءة الرابط</button></div>
+          <p class="hint">من خرائط Google: اضغط على الموقع ثم «مشاركة» ← «نسخ الرابط»، والصقه هنا.</p></div>
         <div class="row-actions"><button class="btn btn-line btn-sm" type="button" id="geoHere">استخدم موقعي الحالي</button><a class="btn btn-ghost btn-sm" id="geoMap" target="_blank" rel="noopener" ${G.lat ? `href="https://www.google.com/maps?q=${esc(G.lat)},${esc(G.lng)}"` : "hidden"}>عرض على الخريطة</a></div>
-        <p class="hint" style="margin:0">أو الصق رابط موقع من خرائط Google في خانة خط العرض.</p>
+        <p class="hint" id="geoShow" style="margin:0">${geoText()}</p>
+        <div class="grid grid-2">${fld("geoLabel", "وصف الموقع", inp("geoLabel", G.label, 'placeholder="مثل: مدارس المجد، حي نمار، الرياض — البوابة الشمالية"'))}${fld("geoRad", "نصف قطر النطاق (متر)", inp("geoRad", G.radius, 'inputmode="numeric" dir="ltr" data-int="1"'))}</div>
         <label class="toggle"><span class="t">تأكيد منتصف الدوام<small>يصل المتطوع تنبيه في منتصف الدوام ليؤكد وجوده داخل النطاق</small></span><input type="checkbox" id="pjMid" ${P.midCheck ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
       </div></div>`
     };
   }
-  async function saveProject() {
+  function geoText() { const G = P.geo || {}; return G.lat ? `<span style="color:var(--green)">✓ حُدد الموقع</span> <bdi dir="ltr">${esc(G.lat)}, ${esc(G.lng)}</bdi>` : "لم يُحدد موقع الحضور بعد."; }
+  // إحداثيات من رابط خرائط Google أو نص «خط العرض، خط الطول»
+  function geoParse(t) {
+    t = String(t || ""); try { t = decodeURIComponent(t); } catch (e) { /* كما هو */ }
+    const pats = [/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/, /@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/, /[?&](?:q|ll|query|destination|center)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/, /\/search\/(-?\d{1,2}\.\d+),\s*\+?(-?\d{1,3}\.\d+)/, /^\s*(-?\d{1,2}\.\d+)\s*[,،]\s*(-?\d{1,3}\.\d+)\s*$/];
+    for (const re of pats) { const m = t.match(re); if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return { lat: (+m[1]).toFixed(6), lng: (+m[2]).toFixed(6) }; }
+    return null;
+  }
+  function setGeo(g, msg) { readEditor(); P.geo = Object.assign({}, P.geo || {}, { lat: String(g.lat), lng: String(g.lng) }); $("#geoShow").innerHTML = geoText(); geoLink(); const f = $('[data-f="geo"] .input'); if (f) f.classList.remove("bad"); if (msg) K.toast(msg); }
+  async function geoFromUrl() {
+    const el = $("#geoUrl"), t = el.value.trim(); if (!t) { K.toast("الصق رابط الموقع أولا"); el.focus(); return; }
+    const g = geoParse(t); if (g) { setGeo(g, "حُدد الموقع من الرابط"); el.value = ""; return; }
+    if (!/^https?:\/\//i.test(t)) { K.toast("الرابط غير صحيح، انسخه من خرائط Google"); return; }
+    const b = $("#geoRead"); b.disabled = true; b.textContent = "جار القراءة…";
+    try { const r = await call("geoResolve", { url: t }); setGeo(r, "حُدد الموقع من الرابط"); el.value = ""; }
+    catch (e) { K.toast(e.message || "تعذر قراءة الرابط", 4200); }
+    finally { b.disabled = false; b.textContent = "قراءة الرابط"; }
+  }
+  // ما ينقص في المشروع (نفس شروط طلب التنفيذ في الخادم)
+  function projectMissing() {
+    const m = [], L = P.platform || {}, A = audDef();
+    const need = (ok, label, id) => { if (!ok) m.push([label, id]); };
+    need(P.name, "اسم المشروع", "pName"); need(P.desc, "الوصف", "pDesc"); need(P.image, "شعار البرنامج", "pImgBox");
+    need(P.gherasProgram, "برنامج غراس", "pjProg");
+    need((P.audience || []).length, "تصنيف البرنامج", "pjAud");
+    (P.audience || []).forEach((x) => need(x.size && (!(A[x.cat] || {}).genders || !A[x.cat].genders.length || x.gender), "حجم وجنس فئة " + ((A[x.cat] || {}).name || ""), "pjAud"));
+    need(P.location, "المكان", "pLoc"); need(P.startDate && P.endDate, "التاريخ", "pStart"); need((P.schedule || []).length, "أيام الدوام", "pSched");
+    need(schedSessions().length, "أيام دوام بين التاريخين", "pSched");
+    need((P.roles || []).filter((r) => r.title).length, "دور واحد على الأقل", "roleList");
+    (P.roles || []).forEach((r, i) => need(r.title && wholeNum(r.count) >= 1 && String(r.tasks || "").length >= 10, "بيانات الدور " + toAr(i + 1), "roleList"));
+    need(P.geo && P.geo.lat, "موقع الحضور", "geoUrl");
+    [["mainField", "مجال التطوع الرئيسي", "plMain"], ["subField", "مجال التطوع الفرعي", "plSub"], ["coordinator", "المنسق", "plCoord"], ["coordinatorPhone", "جوال المنسق", "plCoordPh"],
+      ["orgBenefits", "الفوائد العائدة على الجهة", "plOrgB"], ["level", "مستوى التطوع", "plLevel"], ["participation", "نوع المشاركة", "plPart"], ["volunteerType", "نوع المتطوعين", "plVType"],
+      ["ageFrom", "العمر من", "plAgeFrom"], ["ageTo", "العمر إلى", "plAgeTo"], ["disability", "مناسبة لذوي الإعاقة", "plDis"], ["tasks", "مهام المتطوع", "plTasks"], ["languages", "اللغة المطلوبة", "plLang"],
+      ["interview", "المقابلة الشخصية", "plInt"], ["extraReqs", "المتطلبات الإضافية", "plReq"], ["volBenefits", "الفوائد العائدة على المتطوع", "plVolB"], ["support", "الدعم المقدم", "plSupport"], ["supervisor", "مشرف الفترة", "plSup"]]
+      .forEach(([k, label, id]) => need(String(L[k] || "").trim(), label, id));
+    if (!L.publishNow) need(L.publishDate, "تاريخ النشر", "plPubDate");
+    if (L.ageFrom && Number(L.ageFrom) < 15) m.push(["العمر من لا يقل عن ١٥ سنة", "plAgeFrom"]);
+    return m;
+  }
+  async function saveProject(draftOk) {
     readEditor();
     if (!P.name) { K.toast("اكتب اسم المشروع"); $("#pName").focus(); return; }
+    for (let i = 0; i < P.roles.length; i++) if (!P.roles[i]._done && (P.roles[i].title || P.roles[i].count || P.roles[i].tasks) && !checkRole(i, true)) return;
+    $$("#view .bad").forEach((el) => el.classList.remove("bad"));
+    const miss = projectMissing();
+    if (miss.length && draftOk !== true) {
+      miss.forEach(([, id]) => { if (id === "roleList") return; const el = $("#" + id) || $(`[data-f="${id}"]`); if (!el) return; const box = el.closest(".field") || el; (box.matches(".input,.select,.textarea,.seg") ? [box] : $$(".input,.select,.textarea,.seg", box)).forEach((x) => x.classList.add("bad")); });
+      modal("المشروع غير مكتمل", `<p style="margin:0 0 10px">يلزم إكمال جميع بيانات المشروع قبل طلب تنفيذه. ينقص:</p><ul class="miss-list">${miss.map(([t]) => `<li>${esc(t)}</li>`).join("")}</ul><p class="hint">ميّزنا الحقول الناقصة باللون الأحمر.</p>`,
+        `<button class="btn btn-primary" type="button" id="missGo">أكمل البيانات</button><span class="grow"></span><button class="btn btn-ghost" type="button" id="missDraft">احفظه مسودة</button>`);
+      $("#missGo").onclick = () => { closeModal(); const el = $("#" + miss[0][1]) || $(`[data-f="${miss[0][1]}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); if (el.focus) setTimeout(() => el.focus({ preventScroll: true }), 300); } };
+      $("#missDraft").onclick = () => { closeModal(); saveProject(true); };
+      return;
+    }
     P.extras = P.extras.filter((x) => x.k);
     const badQ = P.questions.find((q) => !q.label || (["choice", "multi"].includes(q.type) && !(q.options || []).length));
     if (badQ) { K.toast(badQ.label ? `أضف خيارات للسؤال: ${badQ.label}` : "في سؤال بلا نص"); return; }
@@ -515,7 +694,8 @@
       const link = ($("#pTplLink") || {}).value || "";
       const out = Object.assign({}, P); ["seatsLeft", "used", "inviteLink"].forEach((k) => delete out[k]);
       if (out.geo && out.geo.lat === "") out.geo = null;
-      out.roles = (out.roles || []).filter((r) => r.title || r.count || r.tasks); // دور فارغ لا يُرسل
+      out.roles = (out.roles || []).filter((r) => r.title || r.count || r.tasks).map((r) => { const o = Object.assign({}, r); delete o._done; return o; }); // دور فارغ لا يُرسل
+      out.employerSig = true;
       const r = await call("projectSave", { project: out, template: tplFile, templateLink: link.trim(), charterId: ($("#pCharter") || {}).value || "" });
       K.toast(r.limited ? "حُفظ النطاق وتأكيد المنتصف (باقي الحقول بعد التعميد عبر الإدارة)" : "حُفظ المشروع");
       $("#dock").hidden = true;
@@ -534,14 +714,14 @@
       <div class="band" aria-hidden="true"></div>
       ${g ? "" : `<div class="rules-box"><h3>قبل ما تنشئ البرنامج: شروط منصة العمل التطوعي</h3><ul>
         <li>الحد الآمن <b>${toAr(T.LIMITS.day)} ساعات في اليوم</b> للفرصة، ولا تتقاطع مع فرص أخرى للجمعية في نفس الوقت حتى تقبلها المنصة.</li>
-        <li>إذا كانت الفرصة <b>بالشراكة مع جهة حكومية</b>: ${toAr(T.LIMITS.govDay)} ساعات في اليوم و${toAr(T.LIMITS.govMonth)} ساعة في الشهر للمتطوع.</li>
+        <li>يُشترط أن يكون كل متطوع <b>مسجلا في المنصة</b>، ويرفع إثبات ذلك عند تسجيله، ولا يُقبل <b>موظفو الجهات الحكومية</b>.</li>
         <li>إذا تجاوز وقت البرنامج الحد ولو بساعة، يُقسم تلقائيا في واجهة منصة التطوع إلى فترات (صباحي ومسائي، أو صباحي وظهري ومسائي) بنفس التواريخ.</li>
-        <li>عبّ قسم «بيانات منصة العمل التطوعي» كاملا، فهو ما ينسخه موظف الرفع إلى المنصة.</li></ul></div>`}
+        <li>أكمل قسم «بيانات منصة العمل التطوعي» كاملا، فهو ما ينسخه موظف الرفع إلى المنصة.</li></ul></div>`}
       ${pj && P.returnNote ? `<div class="note-box"><strong>ملاحظة الإدارة عند الإعادة</strong>${esc(P.returnNote)}</div>` : ""}
       <div class="card"><h2 class="card-title">الأساسيات</h2><div class="grid">
         ${fld("pName", pj ? "اسم المشروع" : "اسم البرنامج", inp("pName", P.name))}
         ${fld("pDesc", "وصف مختصر", `<textarea class="textarea" id="pDesc">${esc(P.desc)}</textarea>`)}
-        <div class="field"><span class="field-label">الصورة</span><div class="img-pick"><span class="prog-img" id="pImgBox">${P.image ? `<img src="${esc(P.image)}" alt="">` : g ? sapling : tree}</span><div class="row-actions"><label class="btn btn-line btn-sm">اختر صورة<input type="file" id="pImg" accept="image/*" hidden></label>${P.image ? '<button class="btn btn-ghost btn-sm" type="button" id="pImgRm">إزالة</button>' : ""}</div></div></div>
+        <div class="field" data-f="pImgBox"><span class="field-label">${g ? "الصورة" : "شعار البرنامج"}</span><div class="img-pick"><span class="prog-img" id="pImgBox">${P.image ? `<img src="${esc(P.image)}" alt="">` : g ? sapling : tree}</span><div class="row-actions"><label class="btn btn-line btn-sm">${g ? "اختر صورة" : "اختر الشعار"}<input type="file" id="pImg" accept="image/*" hidden></label>${P.image ? '<button class="btn btn-ghost btn-sm" type="button" id="pImgRm">إزالة</button>' : ""}</div></div></div>
         ${pj ? PC.basics : `<div class="field"><span class="field-label">التسجيل</span>${segH("pState", states, P.state)}<p class="hint">«مغلق» يخفيه عن المتطوعين مؤقتا، و«مؤرشف» ينقله لآخر القائمة.</p></div>`}
       </div></div>
       ${pj ? PC.times + PC.roles + PC.attend : `<div class="card"><h2 class="card-title">المكان والمواعيد</h2><div class="grid">
@@ -550,9 +730,8 @@
         <div class="field"><span class="field-label">الأيام</span>${segH("pDays", T.DAYS, P.days, true)}</div>
         <div class="grid grid-2">${fld("pFrom", "الوقت من", inp("pFrom", P.timeFrom, 'type="time"'))}${fld("pTo", "إلى", inp("pTo", P.timeTo, 'type="time"'))}</div>
         <div class="grid grid-2">${fld("pHours", "عدد الساعات التطوعية", inp("pHours", P.hours, 'inputmode="numeric" dir="ltr"'))}${fld("pSeats", "عدد المقاعد", inp("pSeats", P.seats, 'inputmode="numeric" dir="ltr"'), "اتركه فارغا إذا ما فيه حد. يقفل التسجيل تلقائيا إذا اكتمل.")}</div>
-        <div class="field"><span class="field-label">الفئة</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}</div>
-        ${g ? "" : `<label class="toggle"><span class="t">بالشراكة مع جهة حكومية<small>الحد يصير ${toAr(T.LIMITS.govDay)} ساعات يوميا و${toAr(T.LIMITS.govMonth)} ساعة شهريا</small></span><input type="checkbox" id="plGov" ${P.platform.govPartner ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
-        <div id="pSplit"></div>`}
+        <div class="field"><span class="field-label">جنس المتطوعين</span>${segH("pGender", ["الكل", "رجال", "نساء"], P.gender)}</div>
+        ${g ? "" : `<div id="pSplit"></div>`}
       </div></div>`}
       ${g ? "" : platformCard()}
       <div class="card"><h2 class="card-title">تفاصيل إضافية</h2><p class="hint" style="margin:-10px 0 14px">أي بند تبيه يظهر للمتطوع، مثل المهام أو المتطلبات أو الزي. ويصير له مكان في الميثاق باسمه.</p>
@@ -560,7 +739,7 @@
       <div class="card"><h2 class="card-title">أسئلة التسجيل</h2><p class="hint" style="margin:-10px 0 14px">تظهر للمتطوع بعد ما يختار ${g ? "التطوع العام" : "البرنامج"}، وكل جواب له عمود في ورقة البرنامج.</p>
         <div class="rep" id="qList"></div><button class="btn btn-line btn-sm btn-icon" type="button" id="qAdd" style="margin-top:12px">${ic.plus}إضافة سؤال</button></div>
       <div class="card"><h2 class="card-title">الميثاق</h2><div class="grid">
-        <label class="toggle"><span class="t">توقيع صاحب العمل لغير السعوديين<small>غير السعودي يكتب جوال صاحب العمل، ويوصله رابط على الواتساب يوقّع منه إلكترونيا</small></span><input type="checkbox" id="pEmp" ${P.employerSig ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>
+        <div class="note-box" style="margin:0"><strong>توقيع صاحب العمل إلزامي لغير السعوديين</strong>يكتب المتطوع غير السعودي جوال صاحب العمل، ويصله رابط عبر الواتساب ليوقّع الميثاق إلكترونيا قبل اعتماد التسجيل.</div>
         <div class="field"><span class="field-label">قالب الميثاق</span>
           ${fld("pCharter", "ميثاق من مكتبة المواثيق", `<select class="select" id="pCharter"><option value="">— بلا (الافتراضي أو الملف المرفوع أدناه)</option>${(D.charters || []).map((c) => `<option value="${esc(c.id)}" ${P.charterId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`, "المكتبة تُدار من «الإعدادات الرئيسية ← المواثيق». رفع ملف أو رابط يلغي هذا الاختيار.")}
           <p class="hint" style="margin-bottom:6px">${P.templateName ? `القالب الحالي: <strong style="font-weight:500;color:var(--ink)">${esc(P.templateName)}</strong>` : "لا يوجد قالب خاص، يُستخدم القالب الافتراضي."}</p>
@@ -573,29 +752,49 @@
     drawExtras(); drawQs(); drawSplit();
     if (pj) {
       drawRoles(); drawSched();
-      $("#roleAdd").onclick = () => { readEditor(); P.roles.push(ROLE_DEF()); drawRoles(); $$("#roleList .role-item:last-child input")[0].focus(); };
+      $("#roleAdd").onclick = () => {
+        readEditor();
+        const open = P.roles.findIndex((r) => !r._done);
+        if (open >= 0 && !checkRole(open, true)) return; // أكمل الدور المفتوح أولا
+        if (open >= 0) P.roles[open]._done = true;
+        P.roles.push(ROLE_DEF()); drawRoles(); seatsSync(); tasksSync(); $$("#roleList .role-item:last-child input")[0].focus();
+      };
+      // الأعداد أرقام صحيحة فقط، وحساب الساعات والتكلفة مباشرة
+      $("#roleList").addEventListener("input", (e) => {
+        const t = e.target;
+        if (t.dataset.int) t.value = T.toEn(t.value).replace(/\D/g, "").slice(0, 5);
+        if (t.classList.contains("bad") && t.value.trim()) t.classList.remove("bad");
+        readEditor(); roleEst(+t.dataset.i); if (t.dataset.rl === "count") seatsSync(); if (t.dataset.rl === "title" || t.dataset.rl === "tasks") tasksSync();
+      });
+      $("#roleList").addEventListener("change", (e) => { readEditor(); roleEst(+e.target.dataset.i); });
+      $("#geoRad").addEventListener("input", (e) => (e.target.value = T.toEn(e.target.value).replace(/\D/g, "").slice(0, 5)));
+      $$(".aud-row").forEach((row) => row.addEventListener("change", (e) => {
+        if (e.target.dataset.aud === "on") { row.classList.toggle("on", e.target.checked); $(".aud-opts", row).hidden = !e.target.checked; }
+        readEditor(); $$('[data-f="pjAud"] .bad').forEach((x) => x.classList.remove("bad"));
+      }));
       $("#pSched").addEventListener("change", (e) => {
         const row = e.target.closest(".sched-row");
         if (row && e.target.dataset.sd === "on") { row.classList.toggle("on", e.target.checked); $$("input[data-sd]:not([data-sd=on])", row).forEach((i) => (i.disabled = !e.target.checked)); if (e.target.checked && !$('[data-sd="hours"]', row).value) $('[data-sd="hours"]', row).value = "4"; }
-        readEditor(); drawSched();
+        readEditor(); drawSched(); drawRoles();
       });
       $("#pSched").addEventListener("input", () => { readEditor(); drawSched(); });
-      ["pStart", "pEnd"].forEach((id) => $("#" + id).addEventListener("change", () => { readEditor(); drawSched(); }));
+      $("#pSched").addEventListener("focusout", () => { readEditor(); drawRoles(); });
+      ["pStart", "pEnd"].forEach((id) => $("#" + id).addEventListener("change", () => { readEditor(); drawSched(); drawRoles(); }));
       $("#geoHere").onclick = () => {
         if (!navigator.geolocation) { K.toast("المتصفح لا يدعم تحديد الموقع"); return; }
-        navigator.geolocation.getCurrentPosition((pos) => { $("#geoLat").value = pos.coords.latitude.toFixed(6); $("#geoLng").value = pos.coords.longitude.toFixed(6); readEditor(); geoLink(); K.toast("أُخذ موقعك الحالي (دقة " + toAr(Math.round(pos.coords.accuracy)) + " متر)"); },
+        navigator.geolocation.getCurrentPosition((pos) => setGeo({ lat: pos.coords.latitude.toFixed(6), lng: pos.coords.longitude.toFixed(6) }, "أُخذ موقعك الحالي (دقة " + toAr(Math.round(pos.coords.accuracy)) + " متر)"),
           () => K.toast("تعذر تحديد الموقع، اسمح للمتصفح بالوصول للموقع"), { enableHighAccuracy: true, timeout: 15000 });
       };
-      $("#geoLat").addEventListener("change", () => {
-        const m = $("#geoLat").value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/) || $("#geoLat").value.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/);
-        if (m) { $("#geoLat").value = m[1]; $("#geoLng").value = m[2]; }
-        readEditor(); geoLink();
-      });
-      $("#geoLng").addEventListener("change", () => { readEditor(); geoLink(); });
+      $("#geoRead").onclick = geoFromUrl;
+      $("#geoUrl").addEventListener("paste", () => setTimeout(geoFromUrl, 0));
+      $("#geoUrl").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); geoFromUrl(); } });
+      seatsSync(); tasksSync();
+      $("#plTasksGen").onclick = () => { readEditor(); tasksSync(true); K.toast("وُلّدت مهام المتطوع من الأدوار، وراجعها قبل الحفظ"); };
+      $("#plTasks").addEventListener("input", (e) => (e.target.dataset.auto = ""));
+      $("#plLevel").addEventListener("change", () => { readEditor(); hourValueSync(); });
     }
     ["pFrom", "pTo", "pHours", "pSeats", "pStart", "pEnd"].forEach((id) => $("#" + id) && $("#" + id).addEventListener("input", () => { readEditor(); drawSplit(); }));
     $$('input[name="pDays"]').forEach((i) => i.addEventListener("change", () => { readEditor(); drawSplit(); }));
-    if ($("#plGov")) $("#plGov").onchange = () => { readEditor(); drawSplit(); drawSched(); };
     if ($("#plMain")) $("#plMain").onchange = () => { readEditor(); P.platform.subField = ""; $("#plSub").innerHTML = subOpts(); };
     $("#pImg").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; P.image = await T.compressImage(f, 640, 0.8, 45000); readEditor(); drawEditor(); };
     if ($("#pImgRm")) $("#pImgRm").onclick = () => { readEditor(); P.image = ""; drawEditor(); };
@@ -624,15 +823,15 @@
   }
   const subOpts = () => `<option value="">اختر</option>` + ((T.FIELDS[P.platform.mainField] || []).map((x) => `<option ${P.platform.subField === x ? "selected" : ""}>${esc(x)}</option>`).join(""));
   function platformCard() {
-    const L = P.platform, O = T.PLATFORM_OPTS;
+    const L = P.platform, O = T.PLATFORM_OPTS, pj = P.kind === "project";
     const sel = (id, opts, v) => `<select class="select" id="${id}"><option value="">اختر</option>${opts.map((o) => `<option ${v === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
     const ta = (id, v, ph) => `<textarea class="textarea" id="${id}" placeholder="${esc(ph || "")}">${esc(v)}</textarea>`;
     const yn = (id, label, v, hint) => `<label class="toggle"><span class="t">${label}${hint ? `<small>${hint}</small>` : ""}</span><input type="checkbox" id="${id}" ${v ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>`;
     return `<div class="card"><h2 class="card-title">بيانات منصة العمل التطوعي</h2><p class="hint" style="margin:-10px 0 14px">نفس حقول نموذج «إنشاء فرصة تطوعية» في المنصة. الاسم والوصف والمواعيد والمقاعد والفئة تؤخذ من أعلاه.</p><div class="grid">
       <h3 class="sec-title">معلومات الفرصة</h3>
       <div class="grid grid-2">${fld("plMain", "مجال التطوع الرئيسي", sel("plMain", Object.keys(T.FIELDS), L.mainField))}${fld("plSub", "مجال التطوع الفرعي", `<select class="select" id="plSub">${subOpts()}</select>`)}</div>
-      <div class="grid grid-3">${fld("plValue", "القيمة التقديرية لكل ساعة (ريال)", inp("plValue", L.hourValue, 'inputmode="numeric" dir="ltr"'), "لقياس الأثر الاقتصادي، وليست مبلغا يُدفع للمتطوع")}${fld("plCoord", "المنسق", inp("plCoord", L.coordinator))}${fld("plCoordPh", "جوال المنسق", inp("plCoordPh", L.coordinatorPhone, 'inputmode="tel" dir="ltr"'))}</div>
-      ${fld("plOrgB", "الفوائد العائدة على الجهة", ta("plOrgB", L.orgBenefits))}
+      <div class="grid grid-3">${pj ? fld("plValue", "القيمة التقديرية لكل ساعة (ريال)", inp("plValue", hourValueOf(L.level), 'dir="ltr" readonly tabindex="-1"'), "تلقائية حسب مستوى التطوع من الإعدادات، لقياس الأثر الاقتصادي، وليست مبلغا يُدفع للمتطوع") : fld("plValue", "القيمة التقديرية لكل ساعة (ريال)", inp("plValue", L.hourValue, 'inputmode="numeric" dir="ltr"'), "لقياس الأثر الاقتصادي، وليست مبلغا يُدفع للمتطوع")}${fld("plCoord", "المنسق", inp("plCoord", L.coordinator))}${fld("plCoordPh", "جوال المنسق", inp("plCoordPh", L.coordinatorPhone, 'inputmode="tel" dir="ltr" placeholder="05xxxxxxxx"'))}</div>
+      ${fld("plOrgB", "الفوائد العائدة على الجهة", ta("plOrgB", L.orgBenefits, "مثال: تنفيذ أنشطة البرنامج للأطفال بجودة أعلى، وتوسيع عدد المستفيدين، وبناء قاعدة متطوعين مؤهلين للاستعانة بهم في البرامج القادمة، وتعزيز حضور الجمعية في الحي."))}
       <h3 class="sec-title">خصائص الفرصة</h3>
       <div class="grid grid-2">${fld("plLevel", "مستوى التطوع", sel("plLevel", O.level, L.level), "عام: بلا خبرة — مهاري: مهارات محددة — احترافي: خبرات أو مؤهلات متقدمة")}${fld("plPart", "نوع المشاركة", sel("plPart", O.participation, L.participation))}</div>
       ${yn("plUrgent", "الفرصة عاجلة", L.urgent, "تحتاج متطوعين بشكل عاجل وسريع")}
@@ -643,17 +842,25 @@
       <div class="grid grid-3">${fld("plVType", "نوع المتطوعين", sel("plVType", O.volunteerType, L.volunteerType))}${fld("plAgeFrom", "العمر من", inp("plAgeFrom", L.ageFrom, 'inputmode="numeric" dir="ltr"'))}${fld("plAgeTo", "العمر إلى", inp("plAgeTo", L.ageTo, 'inputmode="numeric" dir="ltr"'))}</div>
       <div class="grid grid-2">${fld("plDis", "مناسبة لذوي الإعاقة", sel("plDis", O.disability, L.disability))}${fld("plDisT", "أنواع الإعاقة المسموحة (إذا لبعضهم)", inp("plDisT", L.disabilityTypes))}</div>
       <h3 class="sec-title">المؤهلات والمتطلبات</h3>
-      ${fld("plTasks", "مهام المتطوع", ta("plTasks", L.tasks, "الأعمال والمسؤوليات التي سيقوم بها المتطوع"))}
+      ${pj ? `<div class="field"><label for="plTasks">مهام المتطوع</label>${ta("plTasks", L.tasks, "تُولّد تلقائيا من الأدوار ومهامها")}<div class="row-actions" style="margin-top:8px"><button class="btn btn-line btn-sm" type="button" id="plTasksGen">توليد من الأدوار</button></div><p class="hint">تُصاغ تلقائيا من الأدوار المضافة أعلاه ومهامها، ويمكنك تعديلها.</p></div>` : fld("plTasks", "مهام المتطوع", ta("plTasks", L.tasks, "الأعمال والمسؤوليات التي سيقوم بها المتطوع"))}
       <div class="grid grid-2">${fld("plLang", "اللغة المطلوبة", inp("plLang", L.languages))}${fld("plInt", "مقابلة شخصية", sel("plInt", O.interview, L.interview))}</div>
       ${fld("plReq", "متطلبات إضافية من المتطوع", ta("plReq", L.extraReqs))}
       <h3 class="sec-title">محتوى الفرصة والدعم</h3>
       ${fld("plVolB", "الفوائد العائدة على المتطوع", ta("plVolB", L.volBenefits))}
       ${fld("plSupport", "الدعم المقدم من الجهة للمتطوع", ta("plSupport", L.support))}
       <h3 class="sec-title">الفترة</h3>
-      <div class="grid grid-2">${fld("plSup", "مشرف الفترة", inp("plSup", L.supervisor))}${fld("plWait", "عدد مقاعد قائمة الانتظار", inp("plWait", L.waitlist, 'inputmode="numeric" dir="ltr"'))}</div>
+      <div class="grid grid-${pj ? 3 : 2}">${fld("plSup", `مشرف الفترة${pj ? ' <small style="color:var(--muted);font-weight:400">مدير المشروع</small>' : ""}`, inp("plSup", L.supervisor))}${pj ? fld("plSeats", "عدد المقاعد", inp("plSeats", toAr(seatsOf()), 'readonly tabindex="-1" dir="ltr"'), "مجموع أعداد الأدوار أعلاه") : ""}${fld("plWait", "عدد مقاعد قائمة الانتظار", inp("plWait", L.waitlist, 'inputmode="numeric" dir="ltr"'))}</div>
       <h3 class="sec-title">المرفقات</h3>
-      ${fld("plVideo", "رابط الفيديو", inp("plVideo", L.videoUrl, 'dir="ltr" placeholder="https://"'))}
+      ${fld("plVideo", "رابط الفيديو (اختياري)", inp("plVideo", L.videoUrl, 'dir="ltr" placeholder="https://youtube.com/…"'), "يقابل خانة «رابط الفيديو» في قسم المرفقات بنموذج إنشاء الفرصة في المنصة: فيديو تعريفي قصير بالفرصة أو بالبرنامج يظهر للمتطوعين في صفحتها. اتركه فارغا إن لم يتوفر.")}
     </div></div>`;
+  }
+  // القيمة التقديرية للساعة حسب مستوى التطوع (من الإعدادات)
+  function hourValueOf(level) { const v = (policy().hourValue || {})[level || "عام"]; return v !== "" && v != null ? toAr(v) : ""; }
+  function hourValueSync() { const el = $("#plValue"); if (el && P.kind === "project") { el.value = hourValueOf(P.platform.level); el.placeholder = el.value ? "" : "تُحدد من الإعدادات"; } }
+  function roleEst(i) {
+    const el = $(`[data-est="${i}"]`), r = P.roles[i]; if (!el || !r) return;
+    const c = roleCost(r);
+    el.textContent = c.hours ? `ساعات الدور ${toAr(c.hours)} ساعة للمتطوع${c.each ? `، والتكلفة التقديرية ${money(c.each)} للمتطوع (${money(c.total)} للدور)` : ""}` : "";
   }
   function phChips() {
     const groups = T.PLACEHOLDERS.slice();
@@ -679,28 +886,31 @@
     const v = (id) => ($("#" + id) ? $("#" + id).value.trim() : "");
     if (P.kind === "project") {
       Object.assign(P, { name: v("pName"), desc: v("pDesc"), location: v("pLoc"), startDate: v("pStart"), endDate: v("pEnd"),
-        gender: ($('input[name="pGender"]:checked') || {}).value || "الكل", employerSig: !!($("#pEmp") && $("#pEmp").checked),
-        gherasProgram: v("pjProg"), size: ($('input[name="pjSize"]:checked') || {}).value || P.size || "", midCheck: !!($("#pjMid") && $("#pjMid").checked),
-        geo: { lat: T.toEn(v("geoLat")), lng: T.toEn(v("geoLng")), radius: T.toEn(v("geoRad")) || 150, label: v("geoLabel") } });
+        gender: ($('input[name="pGender"]:checked') || {}).value || "الكل", employerSig: true,
+        gherasProgram: v("pjProg"), midCheck: !!($("#pjMid") && $("#pjMid").checked),
+        geo: { lat: (P.geo || {}).lat || "", lng: (P.geo || {}).lng || "", radius: T.toEn(v("geoRad")) || 150, label: v("geoLabel") } });
+      if ($(".aud-row")) P.audience = $$(".aud-row").filter((row) => $('[data-aud="on"]', row).checked).map((row) => {
+        const k = row.dataset.cat; return { cat: k, size: ($(`input[name="aud_s_${k}"]:checked`) || {}).value || "", gender: ($(`input[name="aud_g_${k}"]:checked`) || {}).value || "" };
+      });
       P.schedule = $$("#pSched .sched-row").filter((r) => $('[data-sd="on"]', r).checked)
         .map((r) => ({ day: +r.dataset.day, from: $('[data-sd="from"]', r).value || "16:00", hours: T.toEn($('[data-sd="hours"]', r).value).replace(/[^\d.]/g, "") }));
-      $$("[data-rl]").forEach((el) => { const r = P.roles[+el.dataset.i], k = el.dataset.rl; if (!r) return; r[k] = k === "childContact" ? el.checked : ["count", "hours", "transport", "meal", "hourRate"].includes(k) ? T.toEn(el.value).replace(/[^\d.]/g, "") : el.value.trim(); });
+      $$("[data-rl]").forEach((el) => { const r = P.roles[+el.dataset.i], k = el.dataset.rl; if (!r) return; r[k] = k === "childContact" ? el.checked : ["count", "days"].includes(k) ? T.toEn(el.value).replace(/\D/g, "") : ["transport", "meal", "hourRate"].includes(k) ? T.toEn(el.value).replace(/[^\d.]/g, "") : el.value.trim(); });
     } else Object.assign(P, {
       name: v("pName"), desc: v("pDesc"), location: v("pLoc"), startDate: v("pStart"), endDate: v("pEnd"),
       timeFrom: v("pFrom"), timeTo: v("pTo"), hours: T.toEn(v("pHours")).replace(/\D/g, ""), seats: T.toEn(v("pSeats")).replace(/\D/g, ""),
       state: ($('input[name="pState"]:checked') || {}).value || P.state,
       gender: ($('input[name="pGender"]:checked') || {}).value || "الكل",
       days: T.DAYS.filter((d) => $$('input[name="pDays"]:checked').some((i) => i.value === d)),
-      employerSig: !!($("#pEmp") && $("#pEmp").checked)
+      employerSig: true
     });
     if (P.platform && $("#plMain")) {
       const num = (id) => T.toEn(v(id)).replace(/[^\d.]/g, ""), chk = (id) => !!($("#" + id) && $("#" + id).checked);
       Object.assign(P.platform, {
-        mainField: v("plMain"), subField: v("plSub"), hourValue: num("plValue"), coordinator: v("plCoord"), coordinatorPhone: T.toEn(v("plCoordPh")), orgBenefits: v("plOrgB"),
+        mainField: v("plMain"), subField: v("plSub"), hourValue: P.kind === "project" ? P.platform.hourValue : num("plValue"), coordinator: v("plCoord"), coordinatorPhone: T.toEn(v("plCoordPh")), orgBenefits: v("plOrgB"),
         level: v("plLevel"), participation: v("plPart"), urgent: chk("plUrgent"), remote: chk("plRemote"), publishNow: chk("plPubNow"), publishDate: v("plPubDate"),
         volunteerType: v("plVType"), ageFrom: num("plAgeFrom"), ageTo: num("plAgeTo"), disability: v("plDis"), disabilityTypes: v("plDisT"),
         tasks: v("plTasks"), languages: v("plLang"), interview: v("plInt"), extraReqs: v("plReq"), volBenefits: v("plVolB"), support: v("plSupport"),
-        supervisor: v("plSup"), waitlist: num("plWait"), videoUrl: v("plVideo"), govPartner: chk("plGov")
+        supervisor: v("plSup"), waitlist: num("plWait"), videoUrl: v("plVideo")
       });
     }
     $$("[data-ex]").forEach((el) => { P.extras[+el.dataset.i][el.dataset.ex] = el.value.trim(); });
@@ -1028,8 +1238,7 @@
     ["الحضور", [["checkInBefore", "يفتح التحضير قبل الموعد بـ", 0, 120, "دقيقة"], ["checkInAfter", "ويغلق بعد الموعد بـ", 0, 120, "دقيقة"],
       ["checkoutGrace", "مهلة تسجيل الخروج بعد نهاية الدوام", 0, 120, "دقيقة"], ["midWindow", "مهلة تأكيد منتصف الدوام", 5, 120, "دقيقة"],
       ["geoTolerance", "سماحية دقة الموقع", 0, 500, "متر"]]],
-    ["المسير", [["payrollOpenHour", "ساعة تنبيه فتح المسير يوم بداية الدورة", 0, 23, "من ٠ إلى ٢٣"], ["lateAlertDay", "يوم تنبيه المتأخر في التعميد", 1, 28, "من الشهر"],
-      ["payoutDay", "يوم الصرف (والتنبيه قبله بيوم)", 1, 28, "من الشهر"]]],
+    ["المسير", [["payrollOpenHour", "ساعة تنبيه فتح المسير يوم بداية الدورة", 0, 23, "من ٠ إلى ٢٣"], ["lateAlertDay", "يوم تنبيه المتأخر في التعميد", 1, 28, "من الشهر"]]],
     ["عام", [["minorAge", "يلزم توقيع ولي الأمر لمن عمره أقل من", 10, 21, "سنة"], ["weeklyHour", "ساعة التقرير الأسبوعي", 0, 23, "من ٠ إلى ٢٣"]]]
   ];
   function p2Card(st) {
@@ -1039,8 +1248,16 @@
     const extra = (title) => title === "الساعات والدورة"
       ? fld("p2_capPeriod", "فترة السقف", `<select class="select" id="p2_capPeriod"><option value="cycle" ${s.capPeriod !== "month" ? "selected" : ""}>دورة المسير</option><option value="month" ${s.capPeriod === "month" ? "selected" : ""}>الشهر الميلادي</option></select>`)
       : title === "عام" ? fld("p2_weeklyDay", "يوم التقرير الأسبوعي", `<select class="select" id="p2_weeklyDay">${days.map((d, i) => `<option value="${i}" ${Number(s.weeklyDay) === i ? "selected" : ""}>${d}</option>`).join("")}</select>`) : "";
+    const rp = s.rolePolicy || {}, hv = s.hourValue || {};
+    const money = (id, label, v, hint) => fld(id, label, `<div class="unit-in">${inp(id, v == null ? "" : String(v), 'inputmode="decimal" dir="ltr" placeholder="لم تُحدد"')}<span>ريال</span></div>`, hint);
     return `<div class="card"><h2 class="card-title">تشغيل المشاريع والمسير</h2><p class="hint" style="margin:-10px 0 14px">تسري على كل المشاريع من لحظة الحفظ.</p>
       ${P2_NUM.map(([title, list]) => `<h3 class="p2-h">${title}</h3><div class="grid grid-2">${list.map(num).join("")}${extra(title)}</div>`).join("")}
+      <p class="hint" style="margin:-4px 0 0">موعد الصرف المتوقع: آخر يوم من الشهر الذي تنتهي فيه الدورة، ويُنبَّه المتطوعون قبله بيوم.</p>
+      <h3 class="p2-h">سياسة المكافآت للأدوار</h3><p class="hint" style="margin:-4px 0 10px">تُطبق تلقائيا على أدوار كل المشاريع، فلا يكتبها مدير المشروع. اترك الخانة فارغة ليكتبها مدير المشروع بنفسه.</p>
+      <div class="grid grid-2">${money("p2_rpRate", "أجر الساعة", rp.hourRate)}${money("p2_rpTr", "بدل النقل", rp.transport)}${money("p2_rpMeal", "بدل الإعاشة", rp.meal)}
+        ${fld("p2_rpBasis", "أساس النقل والإعاشة", `<select class="select" id="p2_rpBasis">${COST_BASIS.map(([v, t]) => `<option value="${v}" ${(rp.costBasis || "day") === v ? "selected" : ""}>${t}</option>`).join("")}</select>`)}</div>
+      <h3 class="p2-h">القيمة التقديرية لساعة التطوع</h3><p class="hint" style="margin:-4px 0 10px">تظهر تلقائيا في بيانات منصة العمل التطوعي حسب مستوى التطوع، لقياس الأثر الاقتصادي.</p>
+      <div class="grid grid-3">${["عام", "مهاري", "احترافي"].map((k, i) => money("p2_hv" + i, k, hv[k])).join("")}</div>
       <h3 class="p2-h">مراكز التكلفة (برامج غراس)</h3>${fld("p2_programs", "برنامج في كل سطر، بترتيب أعمدة «توزيع مراكز التكلفة» في كشف المكافآت", `<textarea class="input" id="p2_programs" rows="5">${esc((s.gherasPrograms || []).join("\n"))}</textarea>`)}
       <h3 class="p2-h">نماذج الواتساب المعتمدة</h3><p class="hint" style="margin:-4px 0 10px">فعّل النموذج بعد أن تعتمده Meta. وما لم يُفعّل يصل نصه بالبريد.</p>
       <div class="p2-tpls">${tpls.map((t) => `<label class="p2-check"><input type="checkbox" data-p2wa="${esc(t.key)}" ${ok.indexOf(t.key) >= 0 ? "checked" : ""}><span><b dir="ltr">${esc(t.key)}</b><small>${esc(t.text)}…</small></span></label>`).join("")}</div>
@@ -1057,6 +1274,11 @@
     o.gherasPrograms = document.getElementById("p2_programs").value.split("\n").map((x) => x.trim()).filter(Boolean);
     if (!o.gherasPrograms.length) { K.toast("أضف برنامجا واحدا على الأقل في مراكز التكلفة"); return null; }
     o.waApproved = Array.from(document.querySelectorAll("[data-p2wa]")).filter((x) => x.checked).map((x) => x.dataset.p2wa);
+    const mv = (id) => { const el = document.getElementById(id), t = T.toEn(el.value).trim(); if (t === "") return ""; const n = Number(t); if (!(n >= 0)) { K.toast("اكتب مبلغا صحيحا"); el.focus(); throw new Error("bad"); } return Math.round(n * 100) / 100; };
+    try {
+      o.rolePolicy = { hourRate: mv("p2_rpRate"), transport: mv("p2_rpTr"), meal: mv("p2_rpMeal"), costBasis: document.getElementById("p2_rpBasis").value };
+      o.hourValue = { "عام": mv("p2_hv0"), "مهاري": mv("p2_hv1"), "احترافي": mv("p2_hv2") };
+    } catch (e) { return null; }
     const real = document.getElementById("p2_real"); if (real) o.testRealSend = real.checked;
     return o;
   }

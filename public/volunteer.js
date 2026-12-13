@@ -2,13 +2,14 @@
 (function () {
   "use strict";
   const K = GherasKit, $ = K.$, $$ = K.$$, T = TG, esc = T.esc, toAr = T.toAr, S_ = T.STATUS;
-  const DRAFT = T.LIVE ? "tg-draft-live" : "tg-draft", REGS = T.LIVE ? "tg-regs-live" : "tg-regs"; // تجارب وضع التجربة لا تختلط بالتسجيلات الحقيقية
+  const DRAFT = T.LIVE ? "tg-draft-live" : "tg-draft", REGS = T.LIVE ? "tg-regs-live" : "tg-regs", ME = T.LIVE ? "tg-me-live" : "tg-me"; // تجارب وضع التجربة لا تختلط بالتسجيلات الحقيقية
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} }
   };
   const QUALS = ["ثانوي", "دبلوم", "بكالوريوس", "ماجستير", "دكتوراه", "أخرى"];
+  const MIN_AGE = 15; // لا يُقبل التسجيل لمن هم دون ١٥ سنة
   const ic = {
     cal: '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
@@ -28,7 +29,7 @@
   let S = blank();
   let pad = null;
   function blank() { return { vtoken: "", step: 0, mode: "new", token: null, person: {}, kind: "", programId: "", answers: {}, files: {}, agreed: false, employerPhone: "", note: "",
-    inviteCode: "", join: null, roleId: "", role: null, schedText: "", guardianName: "", guardianPhone: "" }; }
+    inviteCode: "", join: null, roleId: "", role: null, schedText: "", guardianName: "", guardianPhone: "", govEmployee: "", pp: null, hasProof: false }; }
   const program = () => (S.join && S.join.program.id === S.programId ? S.join.program : programs.find((p) => p.id === S.programId) || null);
   // المشاريع (من رابط الدعوة): الدور المختار، ومن عمره أقل من سن الرشد يوقّع ولي أمره
   const curRole = () => (S.join ? (S.join.roles || []).find((r) => r.id === S.roleId) || null : S.role);
@@ -56,12 +57,15 @@
     clearTimeout(saveT);
     saveT = setTimeout(() => {
       const ok = store.set(DRAFT, Object.assign({}, S, { agreed: false, savedAt: Date.now() }));
-      if (!ok) store.set(DRAFT, Object.assign({}, S, { files: {}, agreed: false, savedAt: Date.now() }));
+      if (!ok) store.set(DRAFT, Object.assign({}, S, { files: {}, pp: null, agreed: false, savedAt: Date.now() }));
       const st = $("#saveState"); st.textContent = "حُفظ في جهازك"; st.style.opacity = 1;
       clearTimeout(st._h); st._h = setTimeout(() => (st.style.opacity = 0), 1600);
     }, 400);
   }
   const localRegs = () => store.get(REGS, []);
+  // بيانات المتطوع تُحفظ في جهازه بعد أول إرسال، فتُعبّأ تلقائيا في التسجيلات التالية (ومنها رقم الهوية)
+  const rememberMe = (p) => store.set(ME, Object.assign({}, p));
+  const savedMe = () => store.get(ME, null);
   function rememberReg(r) {
     const list = localRegs().filter((x) => x.token !== r.token);
     list.unshift(Object.assign({ at: Date.now() }, r));
@@ -72,7 +76,7 @@
   const field = (id, label, html, req, hint) => `<div class="field" data-f="${id}"><label for="${id}">${label}${req ? '<span class="req">*</span>' : ""}</label>${html}${hint ? `<p class="hint">${hint}</p>` : ""}<p class="hint err" hidden></p></div>`;
   const input = (id, val, attrs) => `<input class="input" id="${id}" name="${id}" value="${esc(val || "")}" ${attrs || ""}>`;
   const seg = (name, opts, val, multi) => `<div class="seg" role="${multi ? "group" : "radiogroup"}" id="${name}">${opts.map((o) => `<label class="${(multi ? (val || []).includes(o) : val === o) ? "checked" : ""}"><input type="${multi ? "checkbox" : "radio"}" name="${name}" value="${esc(o)}" ${(multi ? (val || []).includes(o) : val === o) ? "checked" : ""}>${esc(o)}</label>`).join("")}</div>`;
-  const segField = (name, label, opts, val, req, multi) => `<div class="field" data-f="${name}"><span class="field-label">${label}${req ? '<span class="req">*</span>' : ""}${multi ? ' <small class="hint" style="display:inline">تقدر تختار أكثر من خيار</small>' : ""}</span>${seg(name, opts, val, multi)}<p class="hint err" hidden></p></div>`;
+  const segField = (name, label, opts, val, req, multi) => `<div class="field" data-f="${name}"><span class="field-label">${label}${req ? '<span class="req">*</span>' : ""}${multi ? ' <small class="hint" style="display:inline">يمكنك اختيار أكثر من خيار</small>' : ""}</span>${seg(name, opts, val, multi)}<p class="hint err" hidden></p></div>`;
 
   function hero(n, total, eyebrow, title, lead) {
     return `<div class="step-hero"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1><p class="lead">${lead}</p></div><div class="axis-num" aria-hidden="true">${toAr(n)}</div></div><div class="band" aria-hidden="true"></div>`;
@@ -103,11 +107,11 @@
   // ١) البيانات الشخصية
   function stepPerson(eb, n, t) {
     const p = S.person;
-    return hero(n, t, eb, "بياناتك الشخصية", "تعبّيها مرة وحدة، وتنحفظ في جهازك حتى ترسل") + editNote() +
+    return hero(n, t, eb, "بياناتك الشخصية", "تُعبّأ مرة واحدة، وتُحفظ في جهازك حتى الإرسال") + editNote() +
       `<div class="card"><h2 class="card-title">الهوية والتواصل</h2><div class="grid grid-2">
-        ${field("nationalId", "رقم الهوية أو الإقامة", input("nationalId", p.nationalId, 'inputmode="numeric" dir="ltr" maxlength="10" autocomplete="off"'), true, S.vtoken ? "بياناتك معبأة من سجلنا" : "١٠ أرقام. إذا سجلت عندنا قبل، نرجّع لك بياناتك")}
+        ${field("nationalId", "رقم الهوية أو الإقامة", input("nationalId", p.nationalId, 'inputmode="numeric" dir="ltr" maxlength="10" autocomplete="on"'), true, S.vtoken ? "بياناتك معبأة من سجلنا" : "١٠ أرقام. إن سبق لك التسجيل لدينا، نسترجع بياناتك تلقائيا")}
         ${field("phone", "رقم الجوال", input("phone", p.phone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx" autocomplete="tel"'), true)}
-        ${field("email", "البريد الإلكتروني", input("email", p.email, 'type="email" dir="ltr" autocomplete="email" placeholder="name@example.com"'), true, "توصلك عليه الوثيقة ورابط المتابعة")}
+        ${field("email", "البريد الإلكتروني", input("email", p.email, 'type="email" dir="ltr" autocomplete="email" placeholder="name@example.com"'), true, "تصلك عليه الوثيقة ورابط المتابعة")}
       </div></div>
       <div class="card"><h2 class="card-title">البيانات الأساسية</h2><div class="grid">
         ${field("name", "الاسم الرباعي", input("name", p.name, 'autocomplete="name"'), true)}
@@ -128,6 +132,20 @@
           ${field("employer", "جهة العمل", input("employer", p.employer))}
           ${field("jobTitle", "المسمى الوظيفي", input("jobTitle", p.jobTitle))}
         </div>
+      </div></div>` + platformCard();
+  }
+  // ——— منصة العمل التطوعي: إثبات التسجيل فيها، ولا يُقبل موظفو الجهات الحكومية ———
+  function platformCard() {
+    const gov = S.govEmployee, f = S.pp;
+    return `<div class="card" id="platformCard"><h2 class="card-title">المنصة الوطنية للعمل التطوعي</h2>
+      <p style="margin:-6px 0 14px;color:var(--ink-2)">تُوثَّق ساعاتك في المنصة الوطنية للعمل التطوعي، لذا يلزم أن تكون مسجلا فيها.</p>
+      <div class="grid">
+        ${segField("govEmployee", "هل تعمل موظفا في جهة حكومية؟", ["نعم", "لا"], gov, true)}
+        ${gov === "نعم" ? `<div class="note-box bad" id="govNote"><strong>نعتذر، لا يمكن قبول تسجيلك</strong>لا يُقبل تسجيل موظفي الجهات الحكومية في برامج الجمعية وفق أنظمة المنصة الوطنية للعمل التطوعي.</div>` : ""}
+        <div class="field" data-f="platformProof"><span class="field-label">إثبات التسجيل في المنصة${S.hasProof ? "" : '<span class="req">*</span>'}</span>
+          <p class="hint" style="margin:0 0 8px">${S.hasProof ? "لدينا إثبات تسجيلك من تسجيل سابق، ويمكنك رفع إثبات أحدث إن شئت." : "صورة من صفحتك الشخصية في منصة العمل التطوعي (volunteer.sa) يظهر فيها اسمك."}</p>
+          <label class="drop">${ic.up.replace("<svg", '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"')}<span>اضغط لاختيار ملف (صورة أو PDF)</span><input type="file" hidden data-pp="1" accept="image/*,application/pdf"></label>
+          <ul class="files">${f ? `<li><span class="fname">${esc(f.name)}</span><button type="button" data-rmpp="1" aria-label="حذف">×</button></li>` : ""}</ul><p class="hint err" hidden></p></div>
       </div></div>`;
   }
   // ——— التعرف على المتطوع المسجل: برقم الهوية فقط، وتتعبى بياناته مباشرة ———
@@ -143,14 +161,16 @@
       S.person = Object.assign({}, r.person, { nationalId: id });
       if (!S.person.email && keep.email) S.person.email = keep.email;
       S.vtoken = r.vtoken || "";
+      S.hasProof = !!r.hasPlatformProof;
       saveDraft(); renderStep();
-      topToast(`أهلا ${esc(String(r.person.name || "").split(" ")[0])}، رجّعنا لك بياناتك`, "عدّل أي شيء تغيّر، ونحدّثه في سجلك", 0, "user");
+      topToast(`أهلا ${esc(String(r.person.name || "").split(" ")[0])}، استرجعنا بياناتك`, "عدّل ما تغيّر منها، وسنحدّثه في سجلك", 0, "user");
     } catch (e) { if (e && e.message) K.toast(e.message); }
   }
 
   // ——— العمر ———
   function ageHint(v) {
     const a = T.ageParts(v);
+    if (a && a.y >= 1 && a.y < MIN_AGE) return `عمرك ${T.arCount(a.y, T.W_AM)}، ولا يُقبل التسجيل لمن هم دون ${toAr(MIN_AGE)} سنة`;
     return a && a.y >= 1 ? `عمرك ${T.arCount(a.y, T.W_AM)}` : "";
   }
   let ageT, ageShown = "";
@@ -161,9 +181,9 @@
     if (!announce) return;
     ageT = setTimeout(() => {
       const a = T.ageParts(v);
-      if (!a || a.y < 3 || a.y > 100 || ageShown === v) return;
+      if (!a || a.y < MIN_AGE || a.y > 100 || ageShown === v) return;
       ageShown = v;
-      topToast(`عمرك اليوم ${T.ageSentence(a)}`, "كل يوم منها فرصة تزرع فيها أثرا", 0, "rings");
+      topToast(`عمرك اليوم ${T.ageSentence(a)}`, "وكل يوم منها فرصة لتزرع أثرا", 0, "rings");
     }, 650);
   }
 
@@ -193,6 +213,7 @@
       gender: r("gender"), birthDate: g("birthDate"), city: g("city"), district: g("district"),
       qualification: r("qualification"), major: g("major"), employer: g("employer"), jobTitle: g("jobTitle")
     });
+    if ($('input[name="govEmployee"]')) S.govEmployee = r("govEmployee");
   }
   function err(f, msg) {
     const box = $(`[data-f="${f}"]`); if (!box) return;
@@ -215,8 +236,12 @@
     chk("nationality", p.nationality === "سعودي" || T.NATIONALITIES.includes(p.nationalityName), "اختر الجنسية من القائمة");
     chk("gender", !!p.gender, "اختر الجنس");
     chk("birthDate", !!p.birthDate, "اختر تاريخ الميلاد");
+    if (p.birthDate) { const a = T.ageParts(p.birthDate); if (!a || a.y < MIN_AGE) { err("birthDate", `نعتذر، لا يُقبل التسجيل لمن هم دون ${toAr(MIN_AGE)} سنة`); bad.push("birthDate"); } }
     chk("city", !!p.city, "اكتب المدينة");
     chk("qualification", !!p.qualification, "اختر المؤهل");
+    chk("govEmployee", S.govEmployee === "لا" || S.govEmployee === "نعم", "حدد هل تعمل موظفا في جهة حكومية");
+    if (S.govEmployee === "نعم") { err("govEmployee", "لا يُقبل تسجيل موظفي الجهات الحكومية"); bad.push("govEmployee"); }
+    chk("platformProof", !!S.pp || S.hasProof, "أرفق إثبات تسجيلك في منصة العمل التطوعي");
     return bad;
   }
 
@@ -240,9 +265,9 @@
   function stepPath(eb, n, t) {
     const gen = general(), progs = programs.filter((p) => p.kind !== "general");
     const kind = S.kind || (gen ? "" : "program");
-    let h = hero(n, t, eb, "كيف تحب تتطوع؟", "اختر التطوع العام، أو سجّل في أحد برامجنا");
+    let h = hero(n, t, eb, "أتطوع في", "اختر التطوع العام، أو أحد برامجنا المفتوحة للتسجيل");
     h += `<div class="card"><div class="size-cards" role="radiogroup" aria-label="نوع التطوع">
-      ${gen ? `<label class="size-card ${kind === "general" ? "checked" : ""}"><input type="radio" name="kind" value="general" ${kind === "general" ? "checked" : ""}><span class="size-scene" aria-hidden="true">${sapling}</span><h4>تطوع عام</h4><p>${esc(gen.desc || "انضم لفريق متطوعي غراس، ونرشحك للفرص المناسبة لك.")}</p></label>` : ""}
+      ${gen ? `<label class="size-card ${kind === "general" ? "checked" : ""}"><input type="radio" name="kind" value="general" ${kind === "general" ? "checked" : ""}><span class="size-scene" aria-hidden="true">${sapling}</span><h4>تطوع عام</h4><p>${esc(gen.desc || "انضم إلى فريق متطوعي غراس، وسنرشحك للفرص المناسبة لك.")}</p></label>` : ""}
       <label class="size-card ${kind === "program" ? "checked" : ""}"><input type="radio" name="kind" value="program" ${kind === "program" ? "checked" : ""}><span class="size-scene" aria-hidden="true">${tree}</span><h4>برنامج محدد</h4><p>${progs.length ? `اختر من ${toAr(progs.length)} ${progs.length > 2 && progs.length < 11 ? "برامج" : "برنامج"} مفتوحة للتسجيل، بأيامها وساعاتها.` : "لا توجد برامج مفتوحة حاليا."}</p></label>
     </div>
     <div class="extra ${kind === "program" ? "open" : ""}" data-show-when="kind=program"><div><div class="extra-in" style="padding-top:8px">
@@ -278,7 +303,7 @@
   }
   function stepRole(eb, n, t) {
     const j = S.join, p = j.program, jb = joinBlocked();
-    let h = hero(n, t, eb, esc(p.name), "اختر دورك. تشوف مهامه وساعاته وتكاليفه قبل ما تلتزم، وكلها تنتقل لميثاقك");
+    let h = hero(n, t, eb, esc(p.name), "اختر دورك، واطّلع على مهامه وساعاته وتكاليفه قبل الالتزام، وتنتقل جميعها إلى ميثاقك");
     h += `<div class="card"><dl class="detail-grid" style="margin:0">
       ${p.location ? `<div class="detail"><dt>المكان</dt><dd>${esc(p.location)}</dd></div>` : ""}
       ${p.startDate ? `<div class="detail"><dt>المدة</dt><dd>من ${esc(T.fmtDate(p.startDate))}${p.endDate ? " إلى " + esc(T.fmtDate(p.endDate)) : ""}</dd></div>` : ""}
@@ -300,7 +325,7 @@
   function guardianCard() {
     if (!isMinor()) return "";
     return `<div class="card"><h2 class="card-title">ولي الأمر</h2>
-      <p style="margin:-6px 0 14px;color:var(--ink-2)">عمرك أقل من ${toAr(minorAge())} سنة، فيوقّع ولي أمرك الميثاق معك. بعد ما ترسل، يوصله رابط على الواتساب يقرأ منه الميثاق ويوقّع من جواله.</p>
+      <p style="margin:-6px 0 14px;color:var(--ink-2)">عمرك أقل من ${toAr(minorAge())} سنة، لذا يوقّع ولي أمرك الميثاق معك. بعد الإرسال يصله رابط عبر الواتساب ليقرأ الميثاق ويوقّع من جواله.</p>
       <div class="grid grid-2">${field("guardianName", "اسم ولي الأمر", input("guardianName", S.guardianName, 'autocomplete="off"'), true)}
       ${field("guardianPhone", "جوال ولي الأمر", input("guardianPhone", S.guardianPhone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx" autocomplete="off"'), true)}</div></div>`;
   }
@@ -330,8 +355,8 @@
   function weeklyText() {
     const h = Number(T.toEn(S.answers.q_hours || "")), n = (S.answers.q_days || []).length;
     if (!h || h > 8) return "الحد ٨ ساعات في اليوم";
-    if (!n) return "اختر الأيام المتاحة، ونحسب لك ساعاتك في الأسبوع";
-    return `يعني ${T.arCount(h * n, T.W_HOUR)} أسبوعيا`;
+    if (!n) return "اختر الأيام المتاحة لنحسب ساعاتك في الأسبوع";
+    return `أي ${T.arCount(h * n, T.W_HOUR)} أسبوعيا`;
   }
   function detailsCard(p) {
     const d = [];
@@ -348,16 +373,16 @@
   function hoursBanner(p) {
     const n = Number(p.hours);
     return `<div class="hours-banner"><svg class="hg" viewBox="0 0 40 56" aria-hidden="true"><path class="hg-frame" d="M6 3h28M6 53h28M9 3c0 13 9 16 9 25S9 40 9 53M31 3c0 13-9 16-9 25s9 12 9 25"/><path class="hg-top" d="M12 12h16c-1 6-6 9-8 12-2-3-7-6-8-12Z"/><path class="hg-bot" d="M11 50c1-6 5-9 9-11 4 2 8 5 9 11Z"/><path class="hg-sand" d="M20 25v16"/></svg>
-      <div><p class="hb-k">بنهاية هذه الفرصة تحصل على</p><p class="hb-n"><b>${toAr(n)}</b> ${n === 1 ? "ساعة" : n === 2 ? "ساعتين" : n <= 10 ? "ساعات" : "ساعة"} تطوعية</p><p class="hb-s">${p.days && p.days.length ? esc(p.days.join("، ")) + (p.timeFrom ? " — " + esc(T.programTime(p)) : "") : "تُضاف لرصيدك بعد إتمام البرنامج"}</p></div></div>`;
+      <div><p class="hb-k">بنهاية هذه الفرصة تحصل على</p><p class="hb-n"><b>${toAr(n)}</b> ${n === 1 ? "ساعة" : n === 2 ? "ساعتين" : n <= 10 ? "ساعات" : "ساعة"} تطوعية</p><p class="hb-s">${p.days && p.days.length ? esc(p.days.join("، ")) + (p.timeFrom ? " — " + esc(T.programTime(p)) : "") : "تُضاف إلى رصيدك بعد إتمام البرنامج"}</p></div></div>`;
   }
   function stepDetails(eb, n, t) {
     const p = program();
     if (!p) return '<p class="empty">البرنامج غير متاح</p>';
     const qs = p.questions || [];
-    if (p.kind === "project") return hero(n, t, eb, "دورك والتفاصيل", qs.length ? "راجع دورك، وجاوب على أسئلة المشروع" : "راجع دورك قبل الميثاق") + editNote() +
+    if (p.kind === "project") return hero(n, t, eb, "دورك والتفاصيل", qs.length ? "راجع دورك، وأجب عن أسئلة المشروع" : "راجع دورك قبل الميثاق") + editNote() +
       roleSummary() + guardianCard() +
       (qs.length ? `<div class="card"><h2 class="card-title">أسئلة المشروع</h2><div class="grid">${qs.map(qField).join("")}</div></div>` : "");
-    return hero(n, t, eb, p.kind === "general" ? "التطوع العام" : "تفاصيل البرنامج", p.kind === "general" ? "عرّفنا على اهتماماتك ووقتك" : "اطّلع على تفاصيل البرنامج، وجاوب على أسئلته") + editNote() +
+    return hero(n, t, eb, p.kind === "general" ? "التطوع العام" : "تفاصيل البرنامج", p.kind === "general" ? "عرّفنا باهتماماتك ووقتك" : "اطّلع على تفاصيل البرنامج، وأجب عن أسئلته") + editNote() +
       (p.kind !== "general" && Number(p.hours) ? hoursBanner(p) : "") +
       (p.kind === "general" ? "" : detailsCard(p)) +
       (qs.length ? `<div class="card"><h2 class="card-title">${p.kind === "general" ? "اهتماماتك ووقتك" : "أسئلة البرنامج"}</h2><div class="grid">${qs.map(qField).join("")}</div></div>` : "");
@@ -417,19 +442,19 @@
   }
   function stepCharter(eb, n, t) {
     const p = program(), emp = needsEmployer();
-    return hero(n, t, eb, "ميثاق التطوع", "اقرأ الميثاق بعد ما تعبّى ببياناتك، ثم وقّع") + editNote() +
-      (isMinor() ? `<div class="safety-note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>بعد ما توقّع، يوصل رابط التوقيع لولي أمرك <strong style="font-weight:500">${esc(S.guardianName)}</strong> على الواتساب. أول ما يوقّع، يوصل طلبك لمدير المشروع.</span></div>` : "") +
-      (emp ? `<div class="safety-note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>هذا البرنامج يحتاج توقيع <strong style="font-weight:500">صاحب العمل</strong>. بعد ما ترسل، يوصله رابط على الواتساب، يفتحه ويقرأ الميثاق ويوقّع من جواله. نبلغك أول ما يوقّع.</span></div>` : "") +
+    return hero(n, t, eb, "ميثاق التطوع", "اقرأ الميثاق بعد تعبئته ببياناتك، ثم وقّع") + editNote() +
+      (isMinor() ? `<div class="safety-note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>بعد توقيعك يصل رابط التوقيع إلى ولي أمرك <strong style="font-weight:500">${esc(S.guardianName)}</strong> عبر الواتساب، وحين يوقّع يصل طلبك إلى مدير المشروع.</span></div>` : "") +
+      (emp ? `<div class="safety-note"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>يتطلب هذا البرنامج توقيع <strong style="font-weight:500">صاحب العمل</strong>. بعد الإرسال يصله رابط عبر الواتساب ليقرأ الميثاق ويوقّع من جواله، ونبلغك فور توقيعه.</span></div>` : "") +
       `<div class="card"><h2 class="card-title">نص الميثاق</h2>
         <div class="paper" id="paper" tabindex="0" aria-label="نص الميثاق"><img class="paper-logo" src="assets/logo.png" alt="">${charterHtml(p)}</div>
-        <p class="read-more">الأجزاء المظللة أُخذت من بياناتك. الختم وتوقيع الجمعية ينضافون عند الاعتماد.</p>
+        <p class="read-more">الأجزاء المظللة مأخوذة من بياناتك، ويُضاف ختم الجمعية وتوقيعها عند الاعتماد.</p>
       </div>
       <div class="card"><h2 class="card-title">توقيعك</h2><div class="grid">
         <label class="agree ${S.agreed ? "checked" : ""}" id="agreeBox"><input type="checkbox" id="agree" ${S.agreed ? "checked" : ""}><span class="box" aria-hidden="true">${ic.tick}</span><span>قرأت ميثاق التطوع، وأوافق على كل ما فيه، وأقرّ بصحة بياناتي.</span></label>
         <div class="sigpad" id="sigpad"></div>
         <p class="hint">التوقيع يُحفظ مع الميثاق، ويظهر في الوثيقة المعتمدة.</p>
       </div></div>` +
-      (emp ? `<div class="card"><h2 class="card-title">صاحب العمل</h2><div class="grid">${field("employerPhone", "جوال صاحب العمل", input("employerPhone", S.employerPhone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx" autocomplete="off"'), true, "يوصله رابط على الواتساب يوقّع منه على الميثاق إلكترونيا.")}</div></div>` : "");
+      (emp ? `<div class="card"><h2 class="card-title">صاحب العمل</h2><div class="grid">${field("employerPhone", "جوال صاحب العمل", input("employerPhone", S.employerPhone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx" autocomplete="off"'), true, "يصله رابط عبر الواتساب ليوقّع الميثاق إلكترونيا.")}</div></div>` : "");
   }
   function mountCharter() {
     pad = SignPad($("#sigpad"));
@@ -451,6 +476,7 @@
     if (key === "person") {
       const bad = validatePerson();
       if (bad.length) return focusBad(bad);
+      if (S.govEmployee === "نعم") { K.toast("نعتذر، لا يُقبل تسجيل موظفي الجهات الحكومية"); return; }
       if (S.inviteCode && joinBlocked()) { K.toast(joinBlocked()); return; }
     }
     if (key === "path") {
@@ -481,7 +507,7 @@
     const n = $$("#screenSteps .input.bad, #screenSteps .seg.bad, #screenSteps .sigpad.bad, #screenSteps .agree.bad").length || bad.length;
     const old = $("#screenSteps .ux-sum"); if (old) old.remove();
     const first = $("#screenSteps .card");
-    if (first) { const sm = document.createElement("div"); sm.className = "ux-sum"; sm.setAttribute("role", "alert"); sm.textContent = n === 1 ? "فيه حقل يحتاج مراجعة، وعلّمناه لك بالأحمر" : `فيه ${toAr(n)} حقول تحتاج مراجعة، وعلّمناها لك بالأحمر`; first.parentNode.insertBefore(sm, first); }
+    if (first) { const sm = document.createElement("div"); sm.className = "ux-sum"; sm.setAttribute("role", "alert"); sm.textContent = n === 1 ? "يوجد حقل يحتاج إلى مراجعة، وقد ميّزناه باللون الأحمر" : `توجد ${toAr(n)} حقول تحتاج إلى مراجعة، وقد ميّزناها باللون الأحمر`; first.parentNode.insertBefore(sm, first); }
     K.toast("راجع الحقول المظللة");
   }
   function prev() {
@@ -502,7 +528,8 @@
     try {
       let r;
       const base = { person: S.person, answers: S.answers, files: S.files, signature: sig, vtoken: S.vtoken || "", siteUrl: location.origin + location.pathname, employerPhone: needsEmployer() ? S.employerPhone : "",
-        guardianName: isMinor() ? S.guardianName : "", guardianPhone: isMinor() ? S.guardianPhone : "" };
+        guardianName: isMinor() ? S.guardianName : "", guardianPhone: isMinor() ? S.guardianPhone : "",
+        govEmployee: S.govEmployee, platformProof: S.pp ? { b64: S.pp.b64 || S.pp.data, mime: S.pp.mime, name: S.pp.name } : null };
       if (S.mode === "edit") {
         r = await T.call("resubmit", Object.assign(base, { token: S.token }));
         r.token = S.token; r.regId = S.regId;
@@ -512,6 +539,7 @@
       await K.courier.finish(S.mode === "edit" ? "وصل التعديل" : "وصل تسجيلك");
       const prog = program();
       rememberReg({ token: r.token, regId: r.regId, programName: prog.name, status: r.status });
+      rememberMe(S.person);
       const wasEdit = S.mode === "edit";
       store.del(DRAFT); S = blank();
       showDone(r, prog, wasEdit);
@@ -525,13 +553,13 @@
     const emp = r.status === S_.EMPLOYER;
     $("#doneKicker").textContent = wasEdit ? "وصل التعديل" : "وصل تسجيلك";
     $("#doneSub").textContent = r.status === S_.GUARDIAN
-      ? (r.waSent === false ? "باقي توقيع ولي أمرك. ما قدرنا نرسل له الرابط الحين، افتح صفحة المتابعة وأعد الإرسال." : "باقي توقيع ولي أمرك: أرسلنا له رابط التوقيع على الواتساب. أول ما يوقّع، يوصل طلبك لمدير المشروع.")
-      : r.status === S_.PM ? "وصل طلبك لمدير المشروع، يراجعه ويسكّنك في الدور ثم يرفعه للاعتماد. أرسلنا لك رابط المتابعة."
+      ? (r.waSent === false ? "بقي توقيع ولي أمرك. تعذّر إرسال الرابط إليه الآن، فافتح صفحة المتابعة وأعد الإرسال." : "بقي توقيع ولي أمرك: أرسلنا إليه رابط التوقيع عبر الواتساب، وحين يوقّع يصل طلبك إلى مدير المشروع.")
+      : r.status === S_.PM ? "وصل طلبك إلى مدير المشروع ليراجعه ويسكّنك في الدور، ثم يرفعه للاعتماد. وأرسلنا إليك رابط المتابعة."
       : emp
       ? (r.waSent === false
-        ? "باقي خطوة وحدة: توقيع صاحب العمل. ما قدرنا نرسل له الرابط الحين، افتح صفحة المتابعة وأعد الإرسال."
-        : "باقي خطوة وحدة: أرسلنا رابط التوقيع لصاحب العمل على الواتساب. أول ما يوقّع، يوصل طلبك للمشرف للاعتماد.")
-      : "سيراجع فريق الجمعية تسجيلك، وتوصلك الوثيقة المعتمدة على بريدك. وأرسلنا لك رابط المتابعة.";
+        ? "بقيت خطوة واحدة: توقيع صاحب العمل. تعذّر إرسال الرابط إليه الآن، فافتح صفحة المتابعة وأعد الإرسال."
+        : "بقيت خطوة واحدة: أرسلنا رابط التوقيع إلى صاحب العمل عبر الواتساب، وحين يوقّع يصل طلبك إلى المشرف للاعتماد.")
+      : "سيراجع فريق الجمعية تسجيلك، وتصلك الوثيقة المعتمدة على بريدك. وأرسلنا إليك رابط المتابعة.";
     $("#doneRef").innerHTML = `${esc(prog ? prog.name : "")} — رقم التسجيل: <bdi dir="ltr">${esc(r.regId)}</bdi>`;
     $("#doneNext").textContent = "متابعة التسجيل";
     $("#doneNext").onclick = () => openStatus(r.token);
@@ -546,12 +574,12 @@
     show("screenStatus");
     $("#topbarTitle").textContent = "متابعة التسجيل";
     $("#progressFill").style.width = "0";
-    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">متابعة التسجيل</p><h1>لحظة…</h1><p class="lead">نجيب حالة تسجيلك</p></div></div></div>`;
+    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">متابعة التسجيل</p><h1>لحظة…</h1><p class="lead">نجلب حالة تسجيلك</p></div></div></div>`;
     }
     let d;
     try { d = await T.call("status", { token }); }
     catch (e) {
-      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">متابعة التسجيل</p><h1>ما قدرنا نفتح التسجيل</h1><p class="lead">${esc(e.message)}</p></div></div><button class="btn btn-primary" id="stHome">الرئيسية</button></div>`;
+      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">متابعة التسجيل</p><h1>تعذّر فتح التسجيل</h1><p class="lead">${esc(e.message)}</p></div></div><button class="btn btn-primary" id="stHome">الرئيسية</button></div>`;
       $("#stHome").onclick = goHome; return;
     }
     const r = d.reg, st = r.status;
@@ -563,23 +591,23 @@
     tl.push(["done", "أرسلت التسجيل ووقّعت الميثاق", T.fmtDate(r.created)]);
     if (r.guardianRequired) tl.push([st === S_.GUARDIAN ? "now" : (st === S_.CHANGES ? "" : "done"), "توقيع ولي الأمر", st === S_.GUARDIAN ? "بانتظار التوقيع" : r.guardianSignedAt ? "تم التوقيع" : ""]);
     if (r.employerRequired) tl.push([st === S_.EMPLOYER ? "now" : (st === S_.CHANGES ? "" : "done"), "توقيع صاحب العمل", st === S_.EMPLOYER ? "بانتظار التوقيع" : r.hasEmployer ? "تم التوقيع" : ""]);
-    if (proj && st !== S_.CHANGES) tl.push([[S_.PM, S_.ASSIGNED].includes(st) ? "now" : [S_.PENDING, S_.APPROVED, S_.ENDED].includes(st) ? "done" : "", "موافقة مدير المشروع وتسكينك", st === S_.PM ? "عند مدير المشروع الحين" : st === S_.ASSIGNED ? "سُكّنت، ويرفع طلبك للاعتماد" : ""]);
+    if (proj && st !== S_.CHANGES) tl.push([[S_.PM, S_.ASSIGNED].includes(st) ? "now" : [S_.PENDING, S_.APPROVED, S_.ENDED].includes(st) ? "done" : "", "موافقة مدير المشروع وتسكينك", st === S_.PM ? "لدى مدير المشروع الآن" : st === S_.ASSIGNED ? "سُكّنت، ويرفع طلبك للاعتماد" : ""]);
     if (st === S_.CHANGES) tl.push(["now", "مطلوب تعديل", "عدّل تسجيلك وأعد إرساله"]);
     const fin = st === S_.APPROVED || st === S_.ENDED;
-    tl.push([fin ? "done" : st === S_.PENDING ? "now" : st === S_.REJECTED ? "bad" : "", st === S_.REJECTED ? "لم يُعتمد التسجيل" : "اعتماد الجمعية", st === S_.PENDING ? "عند فريق الجمعية الحين" : fin ? T.fmtDate(r.approvedAt) : ""]);
-    tl.push([fin ? "done" : "", "الوثيقة المعتمدة", st === S_.APPROVED ? "وصلت بريدك" : "توصلك على بريدك"]);
+    tl.push([fin ? "done" : st === S_.PENDING ? "now" : st === S_.REJECTED ? "bad" : "", st === S_.REJECTED ? "لم يُعتمد التسجيل" : "اعتماد الجمعية", st === S_.PENDING ? "لدى فريق الجمعية الآن" : fin ? T.fmtDate(r.approvedAt) : ""]);
+    tl.push([fin ? "done" : "", "الوثيقة المعتمدة", st === S_.APPROVED ? "وصلت إلى بريدك" : "تصلك على بريدك"]);
     const dot = (c, i) => (c === "done" ? ic.tick : c === "bad" ? "×" : toAr(i + 1));
     let action = "";
     const SL = signer === "guardian" ? "ولي الأمر" : "صاحب العمل", sPhone = signer === "guardian" ? r.guardianPhone : r.employerPhone;
     if (signer) action = `<div class="card"><h2 class="card-title">توقيع ${SL}</h2>
-        <p style="margin:0 0 14px;color:var(--ink-2)">${sPhone ? `أرسلنا رابط التوقيع على الواتساب إلى <bdi dir="ltr">${esc(sPhone)}</bdi>. يفتحه ${SL} ويقرأ الميثاق ويوقّع من جواله، وأول ما يوقّع يوصل طلبك ${proj ? "لمدير المشروع" : "للمشرف"}.` : `اكتب جوال ${SL}، ونرسل له رابط التوقيع على الواتساب.`}</p>
+        <p style="margin:0 0 14px;color:var(--ink-2)">${sPhone ? `أرسلنا رابط التوقيع عبر الواتساب إلى <bdi dir="ltr">${esc(sPhone)}</bdi>، ليفتحه ${SL} ويقرأ الميثاق ويوقّع من جواله، وحين يوقّع يصل طلبك ${proj ? "إلى مدير المشروع" : "إلى المشرف"}.` : `اكتب جوال ${SL} لنرسل إليه رابط التوقيع عبر الواتساب.`}</p>
         <div class="row-actions">${sPhone ? '<button class="btn btn-primary" type="button" id="empResend">إعادة إرسال الرابط</button>' : ""}<button class="btn btn-line" type="button" id="empChange">${sPhone ? "تغيير رقم " + SL : "إضافة جوال " + SL}</button></div>
         <div class="field" id="empNewBox" hidden style="margin-top:14px"><label for="empNew">جوال ${SL} الجديد</label><div class="verify-row"><input class="input" id="empNew" inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx"><button class="btn btn-primary btn-sm" type="button" id="empNewGo">أرسل الرابط</button></div><p class="hint err" hidden id="empNewErr"></p></div></div>`;
-    if (st === S_.PM || st === S_.ASSIGNED) action = `<div class="card"><h2 class="card-title">طلبك عند مدير المشروع</h2><p style="margin:0;color:var(--ink-2)">${st === S_.PM ? "يراجع مدير المشروع طلبك ويسكّنك في الدور، ثم يرفعه للجمعية للاعتماد." : "سكّنك مدير المشروع في الدور، وباقي يرفع طلبك للجمعية للاعتماد."}${d.protectionRequired && d.protection && !d.protection.ok ? " ودورك فيه تعامل مباشر مع الأطفال، فاستوف متطلبات الحماية تحت حتى يقدر يسكّنك." : ""}</p></div>`;
-    if (st === S_.PENDING) action = `<div class="card"><h2 class="card-title">تسجيلك عند فريق الجمعية</h2><p style="margin:0;color:var(--ink-2)">بعد الاعتماد تنضاف أختام الجمعية وتوقيعها، وتوصلك الوثيقة النهائية على <bdi dir="ltr">${esc(r.person.email)}</bdi>.</p></div>`;
-    if (st === S_.CHANGES) action = `<div class="note-box"><strong>ملاحظة الجمعية</strong>${esc(r.note || "راجع بياناتك وأعد الإرسال")}</div><div class="card"><h2 class="card-title">عدّل تسجيلك</h2><p style="margin:0 0 16px;color:var(--ink-2)">نرجّعك لبياناتك كما أرسلتها، تعدّل اللي يلزم، وتوقّع من جديد.</p><button class="btn btn-primary btn-icon" id="editBtn" type="button">${ic.edit}ابدأ التعديل</button></div>`;
-    if (st === S_.APPROVED || st === S_.ENDED) action = `<div class="card"><h2 class="card-title">مبروك، اعتُمد تسجيلك</h2><p style="margin:0 0 16px;color:var(--ink-2)">الوثيقة موقعة من جميع الأطراف، ووصلت بريدك. تقدر تنزّلها من هنا أيضا.</p><button class="btn btn-ok btn-icon" id="dlFinal" type="button">${ic.down}نزّل الوثيقة المعتمدة</button></div>`;
-    if (st === S_.REJECTED) action = `<div class="note-box bad"><strong>نعتذر منك</strong>${esc(r.reason || "لم يُعتمد التسجيل")}</div>`;
+    if (st === S_.PM || st === S_.ASSIGNED) action = `<div class="card"><h2 class="card-title">طلبك عند مدير المشروع</h2><p style="margin:0;color:var(--ink-2)">${st === S_.PM ? "يراجع مدير المشروع طلبك ويسكّنك في الدور، ثم يرفعه إلى الجمعية للاعتماد." : "سكّنك مدير المشروع في الدور، وبقي أن يرفع طلبك إلى الجمعية للاعتماد."}${d.protectionRequired && d.protection && !d.protection.ok ? " ولأن دورك يتضمن تعاملا مباشرا مع الأطفال، استوفِ متطلبات الحماية أدناه ليتمكن من تسكينك." : ""}</p></div>`;
+    if (st === S_.PENDING) action = `<div class="card"><h2 class="card-title">تسجيلك عند فريق الجمعية</h2><p style="margin:0;color:var(--ink-2)">بعد الاعتماد يُضاف ختم الجمعية وتوقيعها، وتصلك الوثيقة النهائية على <bdi dir="ltr">${esc(r.person.email)}</bdi>.</p></div>`;
+    if (st === S_.CHANGES) action = `<div class="note-box"><strong>ملاحظة الجمعية</strong>${esc(r.note || "راجع بياناتك وأعد الإرسال")}</div><div class="card"><h2 class="card-title">عدّل تسجيلك</h2><p style="margin:0 0 16px;color:var(--ink-2)">نعيدك إلى بياناتك كما أرسلتها، فتعدّل ما يلزم وتوقّع من جديد.</p><button class="btn btn-primary btn-icon" id="editBtn" type="button">${ic.edit}ابدأ التعديل</button></div>`;
+    if (st === S_.APPROVED || st === S_.ENDED) action = `<div class="card"><h2 class="card-title">مبروك، اعتُمد تسجيلك</h2><p style="margin:0 0 16px;color:var(--ink-2)">الوثيقة موقّعة من جميع الأطراف، ووصلت إلى بريدك، ويمكنك تنزيلها من هنا أيضا.</p><button class="btn btn-ok btn-icon" id="dlFinal" type="button">${ic.down}نزّل الوثيقة المعتمدة</button></div>`;
+    if (st === S_.REJECTED) action = `<div class="note-box bad"><strong>نعتذر إليك</strong>${esc(r.reason || "لم يُعتمد التسجيل")}</div>`;
     host.innerHTML = `<div class="wrap step">
       <div class="step-hero"><div><p class="eyebrow">متابعة التسجيل — <bdi dir="ltr">${esc(r.regId)}</bdi></p><h1>${esc(r.programName)}</h1><p class="lead"><span class="st" data-s="${esc(st)}">${esc(st)}</span></p></div></div>
       <div class="band" aria-hidden="true"></div>
@@ -604,8 +632,8 @@
       const t = b.textContent; b.disabled = true; b.textContent = "جار الإرسال…";
       try {
         const res = await T.call("resendEmployer", { token, phone: phone || "" });
-        if (res.waSent === false) K.toast("ما قدرنا نرسل الرسالة الحين، حاول بعد قليل", 4200);
-        else K.toast("أرسلنا رابط التوقيع ل" + SL + " على الواتساب", 3600);
+        if (res.waSent === false) K.toast("تعذّر إرسال الرسالة الآن، حاول بعد قليل", 4200);
+        else K.toast("أرسلنا رابط التوقيع إلى " + SL + " عبر الواتساب", 3600);
         if (res.demoLink) console.info("وضع التجربة: افتح هذا الرابط لتجربة توقيع صاحب العمل", location.pathname + res.demoLink);
         if (phone) openStatus(token);
       } catch (x) { K.toast(x.message, 4200); }
@@ -640,7 +668,7 @@
       else if (x.can === "mid") { state = `أكّد وجودك قبل ${hm(x.midTo)}`; btn = `<button class="btn btn-primary btn-lg att-btn" type="button" data-att="mid">أنا موجود</button>`; }
       else if (x.can === "out") { state = t >= x.endAt ? `انتهى الدوام. سجّل خروجك قبل ${hm(x.graceUntil)}` : `حاضر منذ ${esc(T.fmtTime(String(r.inAt).slice(11, 16)))}. ينتهي الدوام ${hm(x.endAt)}${x.midCheck && !r.midAt ? `، وتأكيد المنتصف ${hm(x.midFrom)}` : ""}`; btn = `<button class="btn ${t >= x.endAt ? "btn-primary" : "btn-line"} btn-lg att-btn" type="button" data-att="out" data-early="${t < x.endAt ? 1 : ""}">سجّل خروجي</button>`; }
       else if (!r && t < x.opensAt) state = `يفتح التحضير ${hm(x.opensAt)}`;
-      else if (!r) state = "فاتت مهلة التحضير. تواصل مع مدير المشروع";
+      else if (!r) state = "انتهت مهلة التحضير، تواصل مع مدير المشروع";
       else state = `${esc(r.status)}${r.hours ? ` — ${T.arCount(r.hours, T.W_HOUR)}` : ""}${r.note ? ` — ${esc(r.note)}` : ""}`;
       return `<div class="att-row"><div><strong>${name}</strong><small>من ${esc(T.fmtTime(x.from))} إلى ${esc(T.fmtTime(x.to))}</small><p class="att-state">${state}</p></div>${btn}</div>`;
     }).join("");
@@ -651,18 +679,18 @@
     return new Promise((res, rej) => {
       if (!navigator.geolocation) { rej(new Error("جهازك لا يدعم تحديد الموقع")); return; }
       navigator.geolocation.getCurrentPosition((p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }),
-        (e) => rej(new Error(e.code === 1 ? "اسمح للمتصفح باستخدام موقعك، فالتحضير من داخل الموقع فقط" : "ما قدرنا نحدد موقعك، حاول مرة أخرى")), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        (e) => rej(new Error(e.code === 1 ? "اسمح للمتصفح باستخدام موقعك، فالتحضير من داخل الموقع فقط" : "تعذّر تحديد موقعك، حاول مرة أخرى")), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
   }
   async function attAction(token, kind, b, d) {
-    if (kind === "out" && b.dataset.early && !confirm("الدوام ما انتهى بعد. تسجيل الخروج الآن ينقص ساعاتك المحتسبة. متأكد؟")) return;
+    if (kind === "out" && b.dataset.early && !confirm("لم ينتهِ الدوام بعد، وتسجيل الخروج الآن يُنقص ساعاتك المحتسبة. هل أنت متأكد؟")) return;
     const t0 = b.textContent; b.disabled = true; b.textContent = "نحدد موقعك…";
     try {
       let pos = {};
       if (!d.simGeo) pos = await getPos();
       b.textContent = "جار التسجيل…";
       const r = await T.call(kind === "in" ? "attIn" : kind === "out" ? "attOut" : "attMid", Object.assign({ token }, pos));
-      K.toast(kind === "in" ? "سُجّل حضورك، يعطيك العافية" : kind === "mid" ? "أكّدنا وجودك" : r.status === "مكتمل" ? `سُجّل خروجك: ${T.arCount(r.hours, T.W_HOUR)}` : "سُجّل خروجك، ويراجعه مدير المشروع", 4000);
+      K.toast(kind === "in" ? "سُجّل حضورك، بارك الله في جهدك" : kind === "mid" ? "أكّدنا وجودك" : r.status === "مكتمل" ? `سُجّل خروجك: ${T.arCount(r.hours, T.W_HOUR)}` : "سُجّل خروجك، ويراجعه مدير المشروع", 4000);
       openStatus(token);
     } catch (x) { K.toast(x.message, 6000); b.disabled = false; b.textContent = t0; }
   }
@@ -682,7 +710,7 @@
     if (d.protection) {
       const items = d.protection.items || [];
       out.push(`<div class="card" id="protCard"><h2 class="card-title">متطلبات حماية الطفل</h2>
-        <p style="margin:-6px 0 14px;color:var(--ink-2)">${d.protectionRequired ? "دورك فيه تعامل مباشر مع الأطفال، فلا يُسكّن قبل استيفاء هذه المتطلبات." : "تستوفيها مرة، وتنفعك في أي دور فيه تعامل مع الأطفال."}</p>
+        <p style="margin:-6px 0 14px;color:var(--ink-2)">${d.protectionRequired ? "يتضمن دورك تعاملا مباشرا مع الأطفال، فلا يُسكّن قبل استيفاء هذه المتطلبات." : "تستوفيها مرة واحدة، وتنفعك في أي دور يتضمن تعاملا مع الأطفال."}</p>
         <ul class="prot-list">${items.map((x) => {
           const can = ["غير مستوفى", "مرفوض", "منتهي"].includes(x.status);
           return `<li data-req="${esc(x.reqId)}"><div class="prot-h"><strong>${esc(x.title)}</strong><span class="st-chip ${PROT_CLS[x.status] || ""}">${esc(x.status)}</span></div>
@@ -736,16 +764,16 @@
     $("#topbarTitle").textContent = "توقيع الميثاق";
     $("#progressFill").style.width = "0";
     const host = $("#statusHost");
-    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع الميثاق</p><h1>لحظة…</h1><p class="lead">نجهز لك الميثاق</p></div></div></div>`;
+    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع الميثاق</p><h1>لحظة…</h1><p class="lead">نجهّز الميثاق</p></div></div></div>`;
     let d;
     try { d = await T.call("employerView", { etoken }); }
     catch (e) {
-      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع الميثاق</p><h1>ما قدرنا نفتح الرابط</h1><p class="lead">${esc(e.message)}</p></div></div></div>`;
+      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع الميثاق</p><h1>تعذّر فتح الرابط</h1><p class="lead">${esc(e.message)}</p></div></div></div>`;
       return;
     }
     const p = d.program || {}, L = d.signerLabel || "صاحب العمل", G = d.signer === "guardian";
     if (d.signed) {
-      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>شكرا لك</h1><p class="lead">سبق توقيعك على ميثاق ${esc(d.volunteer)} في ${esc(p.name || "")}. ما يحتاج منك شيء ثاني.</p></div></div></div>`;
+      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>شكرا لك</h1><p class="lead">سبق توقيعك على ميثاق ${esc(d.volunteer)} في ${esc(p.name || "")}، ولا يلزمك أي إجراء آخر.</p></div></div></div>`;
       $("#progressFill").style.width = "100%"; return;
     }
     host.innerHTML = `<div class="wrap step">
@@ -769,7 +797,7 @@
       try {
         await T.call("employerSign", { etoken, signature: epad.toDataURL() });
         await K.courier.finish("وصل توقيعك"); await K.courier.hide();
-        host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>شكرا لك</h1><p class="lead">وصل توقيعك، وانتقل طلب ${esc(d.volunteer)} ${d.role ? "لمدير المشروع" : "للمشرف للاعتماد"}. ما يحتاج منك شيء ثاني.</p></div></div></div>`;
+        host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>شكرا لك</h1><p class="lead">وصل توقيعك، وانتقل طلب ${esc(d.volunteer)} ${d.role ? "إلى مدير المشروع" : "إلى المشرف للاعتماد"}، ولا يلزمك أي إجراء آخر.</p></div></div></div>`;
         $("#progressFill").style.width = "100%"; window.scrollTo(0, 0);
       } catch (x) { await K.courier.hide(); K.toast(x.message, 4200); $("#eGo").disabled = false; }
     };
@@ -798,14 +826,17 @@
     try { await loadPrograms(); } catch (e) { K.toast(e.message); return; }
     if (!programs.length) { K.toast("التسجيل مغلق حاليا"); return; }
     S = blank();
-    if (person) S.person = Object.assign({}, person);
+    const me = person || savedMe();
+    if (me) S.person = Object.assign({}, me);
     show("screenSteps"); renderStep();
+    if (S.person.nationalId) startLookup(true);
   }
   async function startEdit(token, d) {
     try { await loadPrograms(); } catch (e) { K.toast(e.message); return; }
     S = blank();
     Object.assign(S, { mode: "edit", token, regId: d.reg.regId, employerPhone: d.reg.employerPhoneFull || "", person: Object.assign({}, d.reg.person), programId: d.reg.programId, answers: Object.assign({}, d.reg.answers || {}), note: d.reg.note,
-      roleId: d.reg.roleId || "", role: d.role || null, schedText: d.scheduleText || "", guardianName: d.reg.guardianName || "", guardianPhone: d.reg.guardianPhoneFull || "" });
+      roleId: d.reg.roleId || "", role: d.role || null, schedText: d.scheduleText || "", guardianName: d.reg.guardianName || "", guardianPhone: d.reg.guardianPhoneFull || "",
+      govEmployee: "لا", hasProof: !!d.reg.hasPlatformProof });
     if (!program()) programs.push(d.program);
     S.kind = program().kind === "general" ? "general" : "program";
     show("screenSteps"); renderStep();
@@ -815,11 +846,11 @@
     show("screenStatus");
     $("#topbarTitle").textContent = "الانضمام لمشروع";
     const host = $("#statusHost");
-    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">دعوة للتطوع</p><h1>لحظة…</h1><p class="lead">نجيب تفاصيل المشروع</p></div></div></div>`;
+    host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">دعوة للتطوع</p><h1>لحظة…</h1><p class="lead">نجلب تفاصيل المشروع</p></div></div></div>`;
     let j;
     try { j = await T.call("joinInfo", { code }); }
     catch (e) {
-      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">دعوة للتطوع</p><h1>ما قدرنا نفتح الدعوة</h1><p class="lead">${esc(e.message)}</p></div></div><button class="btn btn-primary" id="stHome">الرئيسية</button></div>`;
+      host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">دعوة للتطوع</p><h1>تعذّر فتح الدعوة</h1><p class="lead">${esc(e.message)}</p></div></div><button class="btn btn-primary" id="stHome">الرئيسية</button></div>`;
       $("#stHome").onclick = goHome; return;
     }
     const dft = store.get(DRAFT, null);
@@ -837,12 +868,14 @@
       if (S.mode === "edit" && !program()) { store.del(DRAFT); goHome(); return; }
       if (S.step > 0 && !program() && steps()[S.step] !== "path") S.step = Math.min(S.step, 1);
       S.step = Math.min(S.step, steps().length - 1);
-      show("screenSteps"); renderStep(); K.toast("رجّعناك لنفس المكان اللي وقفت عنده");
+      show("screenSteps"); renderStep(); K.toast("أعدناك إلى حيث توقفت");
     }).catch((e) => { K.toast(e.message); goHome(); });
     return true;
   }
   function goHome() {
     show("screenHome");
+    const me = savedMe();
+    if (me) { if (!$("#recId").value) $("#recId").value = me.nationalId || ""; if (!$("#recPhone").value) $("#recPhone").value = me.phone || ""; }
     $("#resumeBtn").hidden = !store.get(DRAFT, null);
     const list = localRegs();
     const box = $("#myRegs");
@@ -869,7 +902,18 @@
   });
   stepHost.addEventListener("change", async (e) => {
     const key = steps()[S.step], f = e.target;
-    if (key === "person") { if (f.id === "birthDate") updateAge(true); readPerson(); saveDraft(); return; }
+    if (key === "person") {
+      if (f.dataset.pp) {
+        const file = f.files[0]; if (!file) return;
+        try { readPerson(); S.pp = await T.packFile(file); renderStep(); saveDraft(); const c = $("#platformCard"); if (c) c.scrollIntoView({ block: "center" }); }
+        catch (x) { K.toast(x.message || "تعذر قراءة الملف"); }
+        return;
+      }
+      if (f.id === "birthDate") updateAge(true);
+      readPerson(); saveDraft();
+      if (f.name === "govEmployee" && !!$("#govNote") !== (S.govEmployee === "نعم")) { renderStep(); const c = $("#platformCard"); if (c) c.scrollIntoView({ block: "center" }); if (S.govEmployee === "نعم") K.toast("نعتذر، لا يُقبل تسجيل موظفي الجهات الحكومية"); }
+      return;
+    }
     if (key === "path" && f.name === "kind" && f.value === "general") { autoNext(); return; }
     if (key === "path" && f.name === "programId") {
       const pr = programs.find((x) => x.id === f.value);
@@ -888,16 +932,17 @@
     const wh = $("#weeklyHint"); if (wh) wh.textContent = weeklyText();
   });
   stepHost.addEventListener("click", (e) => {
+    if (e.target.closest("[data-rmpp]")) { readPerson(); S.pp = null; renderStep(); saveDraft(); return; }
     const b = e.target.closest("[data-rmq]");
     if (b) { readAnswers(); delete S.files[b.dataset.rmq]; delete S.answers[b.dataset.rmq]; renderStep(); saveDraft(); }
   });
   $("#startBtn").onclick = (e) => {
     const b = e.currentTarget;
-    if (store.get(DRAFT, null) && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "ابدأ من جديد (يحذف غير المكتمل)"; K.toast("عندك تسجيل لم يكتمل. اضغط «أكمل تسجيلك» أو ابدأ من جديد"); return; }
+    if (store.get(DRAFT, null) && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "ابدأ من جديد (يحذف غير المكتمل)"; K.toast("لديك تسجيل لم يكتمل. اضغط «أكمل تسجيلك» أو ابدأ من جديد"); return; }
     delete b.dataset.sure; b.textContent = "سجّل متطوعا"; store.del(DRAFT); startNew();
   };
   $("#resumeBtn").onclick = () => resumeDraft();
-  $("#teamsBtn").onclick = () => topToast("بوابة الفرق قيد البناء", "جار العمل عليها، وقريبا تفتح أبوابها", 4200, "work");
+  $("#teamsBtn").onclick = () => topToast("بوابة الفرق قيد البناء", "العمل جارٍ عليها، وستفتح أبوابها قريبا", 4200, "work");
   $("#myRegs").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b) openStatus(b.dataset.t); });
   $("#nextBtn").onclick = next;
   $("#prevBtn").onclick = prev;
@@ -910,7 +955,7 @@
     const id = $("#recId").value, ph = $("#recPhone").value, m = $("#recMsg");
     if (id.length !== 10 || ph.length !== 10) { m.textContent = "اكتب رقم الهوية والجوال كاملين"; return; }
     m.style.color = "rgba(255,255,255,.75)"; m.textContent = "جار الإرسال…";
-    try { await T.call("resendLinks", { nationalId: id, phone: ph, siteUrl: location.origin + location.pathname }); m.textContent = "إذا كانت البيانات مطابقة، تصلك الروابط على بريدك خلال دقائق."; }
+    try { await T.call("resendLinks", { nationalId: id, phone: ph, siteUrl: location.origin + location.pathname }); m.textContent = "إن كانت البيانات مطابقة، تصلك الروابط على بريدك خلال دقائق."; }
     catch (x) { m.style.color = ""; m.textContent = x.message; }
   });
 

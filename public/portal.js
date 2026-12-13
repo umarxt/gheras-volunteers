@@ -40,7 +40,7 @@
       if (ad) { decideAdj(ad.dataset.adj, ad.dataset.d, ad, () => viewProjects()); return; }
       const b = e.target.closest("[data-pj]"); if (b) openProject(b.dataset.pj);
     };
-    if ($("#pjNew")) $("#pjNew").onclick = () => A.editProject(null, { gherasPrograms: LIST.gherasPrograms, back: () => A.go("projects") });
+    if ($("#pjNew")) $("#pjNew").onclick = () => A.editProject(null, { gherasPrograms: LIST.gherasPrograms, policy: LIST.policy, back: () => A.go("projects") });
   }
   function card(p) {
     const dates = p.startDate ? `${T.fmtDate(p.startDate)} — ${T.fmtDate(p.endDate)}` : "بلا تاريخ";
@@ -109,7 +109,8 @@
         ${kv("المكان", esc(p.location || ""))}
         ${kv("نطاق الحضور", p.geo ? `${esc(p.geo.label || "")} — ${toAr(p.geo.radius)} متر <a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${p.geo.lat},${p.geo.lng}">الخريطة</a>` : '<span class="chip warn">لم يُحدد</span>')}
         ${kv("تأكيد منتصف الدوام", p.midCheck ? "مفعّل" : "غير مفعّل")}
-        ${kv("الفئة", esc(p.gender))}
+        ${kv("تصنيف البرنامج", esc(G.audienceText || ""))}
+        ${kv("جنس المتطوعين", esc(p.gender))}
       </dl>${p.desc ? `<p style="margin:14px 0 0">${esc(p.desc)}</p>` : ""}</div>
       <div class="card"><h2 class="card-title">الأدوار</h2>${G.roles.length ? `<div class="table-wrap"><table class="role-table"><thead><tr><th>الدور</th><th>المسجلون</th><th>الساعات</th><th>النقل</th><th>الإعاشة</th><th>مع الأطفال</th></tr></thead><tbody>${roleRows}</tbody></table></div>` : '<p class="hint">لا توجد أدوار بعد</p>'}</div>
       ${c.staff || c.admin ? `<div class="card"><h2 class="card-title">المتطوعون</h2>${regSummary()}<div class="reg-list" id="pjRegs">${regRows || `<p class="empty">${st === PS.APPROVED ? "لا تسجيلات بعد. أرسل رابط الدعوة." : "تبدأ التسجيلات بعد التعميد."}</p>`}</div></div>` : ""}
@@ -191,11 +192,12 @@
   }
   // ——— الإضافات على المسير ———
   function adjRow(a, decide, projName) {
-    const cls = a.status === TS.APPROVED ? "ok" : a.status === TS.REJECTED ? "bad" : "wait";
+    const cls = a.status === TS.APPROVED ? "ok" : a.status === TS.REJECTED ? "bad" : "adj-wait";
+    const stText = a.status === TS.APPROVED || a.status === TS.REJECTED ? a.status : "بانتظار اعتماد الإضافة في المسير";
     const choose = !decide && a.status === TS.APPROVED && !a.notify && G && G.can && G.can.staff;
     return `<div class="task-row"><div><strong>${esc(a.text)}</strong> <small style="display:inline">— ${esc(a.name || "")}${projName ? " — " + esc(projName) : ""}</small>
       <small>المبرر: ${esc(a.reason || "")}</small><small>طلبها ${esc(a.requestedBy || "")} ${A.fmtDT(a.requestedAt)}${a.decidedBy ? ` — ${esc(a.status)} من ${esc(a.decidedBy)}` : ""}${a.note ? `: ${esc(a.note)}` : ""}${a.status === TS.APPROVED ? ` — دورة ${esc(a.cycleId)}` : ""}${a.notify ? ` — ${esc(a.notify)}` : ""}</small></div>
-      <div class="task-end"><span class="st-chip ${cls}">${esc(a.status)}</span>${decide ? `<button class="btn btn-ok btn-sm" type="button" data-adj="${esc(a.id)}" data-d="approve">اعتماد</button><button class="btn btn-ghost btn-sm" type="button" data-adj="${esc(a.id)}" data-d="reject">رفض</button>` : ""}
+      <div class="task-end"><span class="st-chip ${cls}">${esc(stText)}</span>${decide ? `<button class="btn btn-ok btn-sm" type="button" data-adj="${esc(a.id)}" data-d="approve">اعتماد</button><button class="btn btn-ghost btn-sm" type="button" data-adj="${esc(a.id)}" data-d="reject">رفض</button>` : ""}
       ${choose ? `<button class="btn btn-primary btn-sm" type="button" data-adjn="${esc(a.id)}" data-c="volunteer">إعلام المتطوع</button><button class="btn btn-ghost btn-sm" type="button" data-adjn="${esc(a.id)}" data-c="self">سأعلمه بنفسي</button>` : ""}</div></div>`;
   }
   function decideAdj(id, d, b, done) {
@@ -208,9 +210,9 @@
     if (!ok.length) { K.toast("لا يوجد متطوعون معتمدون في المشروع بعد"); return; }
     A.modal("طلب إضافة على المسير", `<div class="grid">
       <div class="grid grid-2">${A.fld("adType", "النوع", `<select class="select" id="adType">${ADJ_T.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select>`)}${A.fld("adValue", "القيمة", '<input class="input" id="adValue" inputmode="decimal" dir="ltr" placeholder="100">')}</div>
-      ${A.fld("adReason", "المبرر", '<textarea class="textarea" id="adReason" placeholder="مثال: تميز في إدارة المجموعة طوال الأسبوع"></textarea>')}
+      ${A.fld("adReason", "المبرر", '<textarea class="textarea" id="adReason" placeholder="مثال: تحقيق البند (٥) من لائحة المكافآت «التميز في إدارة المجموعة»: أدار مجموعة من ٢٠ طفلا طوال الأسبوع دون أي غياب أو ملاحظة"></textarea>')}
       <div class="field"><span class="field-label">المتطوعون</span><div class="chk-grid">${ok.map((r) => `<label class="agree"><input type="checkbox" value="${esc(r.regId)}" data-adreg><span class="box" aria-hidden="true">${ic.tick}</span><span>${esc(r.name)}<small style="display:block;color:var(--muted)">${esc(r.roleTitle || "")}</small></span></label>`).join("")}</div></div>
-      <p class="hint">الساعات الإضافية تبقى ضمن سقف غراس الشهري، والإضافة تدخل مسير الدورة التي تُعتمد فيها.</p>
+      <p class="hint">اذكر في المبرر رقم البند من لائحة المكافآت ونصه. الساعات الإضافية تبقى ضمن سقف غراس الشهري، والإضافة تدخل مسير الدورة الحالية، ولا يُعتمد مسير المشروع حتى تعتمدها الإدارة.</p>
     </div>`, `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="adGo">أرسل للاعتماد</button>`);
     $("#modalBody").onchange = (e) => { const l = e.target.closest(".agree"); if (l) l.classList.toggle("checked", e.target.checked); };
     $("#adGo").onclick = async (e) => {
@@ -219,7 +221,7 @@
       if (!adj.reason) { K.toast("اكتب المبرر"); return; }
       if (!adj.regIds.length) { K.toast("اختر المتطوعين"); return; }
       e.target.disabled = true;
-      try { await A.call("adjRequest", { projectId: G.project.id, adj }); A.closeModal(); K.toast("أُرسلت الإضافة للإدارة للاعتماد", 4000); openProject(G.project.id); }
+      try { await A.call("adjRequest", { projectId: G.project.id, adj }); A.closeModal(); K.toast("أُرسلت الإضافة إلى الإدارة للاعتماد", 3600); openProject(G.project.id); }
       catch (x) { K.toast(x.message, 5000); e.target.disabled = false; }
     };
   }

@@ -15,9 +15,9 @@
   <script>
     try { var t = localStorage.getItem("gheras-theme"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t); } catch (e) {}
   </script>
-  <link rel="stylesheet" href="kit.css?v=20261206h">
-  <link rel="stylesheet" href="app.css?v=20261206h">
-  <link rel="stylesheet" href="ux.css?v=20261207g">
+  <link rel="stylesheet" href="kit.css?v=20261213a">
+  <link rel="stylesheet" href="app.css?v=20261213a">
+  <link rel="stylesheet" href="ux.css?v=20261213a">
 </head>
 <body class="stage-mode">
 
@@ -70,15 +70,15 @@
         </button>
         <div class="my-regs" id="myRegs" hidden></div>
         <div class="stage-row">
-          <button class="stage-link" id="recoverBtn" type="button">سجلت قبل وضاع رابط المتابعة؟</button>
+          <button class="stage-link" id="recoverBtn" type="button">سبق لك التسجيل وفقدت رابط المتابعة؟</button>
           <a class="stage-link admin-link" href="admin.html">دخول الإدارة</a>
         </div>
         <form class="login-card" id="recoverForm" hidden novalidate style="margin-top:20px">
           <p class="stage-kicker">استعادة رابط المتابعة</p>
-          <p class="stage-sub" style="margin-bottom:18px">اكتب رقم هويتك وجوالك المسجلين، ونرسل روابط تسجيلاتك إلى بريدك.</p>
+          <p class="stage-sub" style="margin-bottom:18px">اكتب رقم هويتك وجوالك المسجلَين لدينا، لنرسل روابط تسجيلاتك إلى بريدك.</p>
           <div class="grid">
-            <div class="code-well"><input id="recId" inputmode="numeric" dir="ltr" placeholder="رقم الهوية أو الإقامة" aria-label="رقم الهوية أو الإقامة" maxlength="10"></div>
-            <div class="code-well"><input id="recPhone" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" aria-label="رقم الجوال" maxlength="10"></div>
+            <div class="code-well"><input id="recId" name="nationalId" autocomplete="on" inputmode="numeric" dir="ltr" placeholder="رقم الهوية أو الإقامة" aria-label="رقم الهوية أو الإقامة" maxlength="10"></div>
+            <div class="code-well"><input id="recPhone" name="phone" autocomplete="tel" inputmode="tel" dir="ltr" placeholder="05xxxxxxxx" aria-label="رقم الجوال" maxlength="10"></div>
             <button class="btn btn-stage" type="submit">أرسل الروابط إلى بريدي</button>
           </div>
           <p class="form-msg" id="recMsg" role="alert"></p>
@@ -156,12 +156,12 @@
     </div>
   </footer>
 
-  <script src="config.js?v=20261206h"></script>
-  <script src="kit.js?v=20261206h"></script>
-  <script src="api.js?v=20261206h"></script>
-  <script src="ux.js?v=20261207g"></script>
-  <script src="sign.js?v=20261206h"></script>
-  <script src="volunteer.js?v=20261206h"></script>
-  <script src="sim.js?v=20261206h"></script>
+  <script src="config.js?v=20261213a"></script>
+  <script src="kit.js?v=20261213a"></script>
+  <script src="api.js?v=20261213a"></script>
+  <script src="ux.js?v=20261213a"></script>
+  <script src="sign.js?v=20261213a"></script>
+  <script src="volunteer.js?v=20261213a"></script>
+  <script src="sim.js?v=20261213a"></script>
 </body>
 </html>

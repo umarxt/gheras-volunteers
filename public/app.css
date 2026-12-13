@@ -702,3 +702,21 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .fmt-prev { background: #fff; color: #14213A; border-radius: 12px; padding: 14px 16px; font-size: 17px; line-height: 1.9; max-height: 260px; overflow: auto; box-shadow: var(--inset); }
 .fmt-prev mark { background: rgba(39,181,193,.18); color: inherit; border-radius: 4px; padding: 0 3px; }
 .swipe.from-r .swipe-bg { justify-content: flex-start; padding-inline-end: 0; padding-inline-start: 22px; }
+
+/* محرر المشروع: تصنيف البرنامج والأدوار */
+.aud-list { display: grid; gap: 10px; }
+.aud-row { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; display: grid; gap: 10px; transition: border-color .2s var(--ease); }
+.aud-row.on { border-color: var(--teal); }
+.aud-opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.aud-size label { display: inline-flex; align-items: center; gap: 6px; }
+.aud-ic .ss { width: 30px; height: 23px; display: block; }
+.role-head { display: flex; align-items: center; gap: 8px; }
+.role-head .grow { flex: 1; }
+.role-item.done { background: var(--line-soft); }
+.role-tasks { margin: 8px 0 0; color: var(--ink-2); white-space: pre-line; font-size: 14px; line-height: 1.8; }
+.miss-list { margin: 0 0 10px; padding-inline-start: 20px; columns: 2; column-gap: 24px; }
+.miss-list li { break-inside: avoid; }
+.input[readonly] { opacity: .8; cursor: default; }
+.st-chip.adj-wait { background: rgba(232, 160, 48, .2); color: #8A5A00; }
+.pa-card.adj-wait, .pay-proj.adj-wait { border-color: rgba(232, 160, 48, .7); }
+@media (max-width: 560px) { .miss-list { columns: 1; } }

@@ -52,7 +52,7 @@
       const kid = e.target.closest("[data-kid]");
       if (kid) { goKid(kid.dataset.kid); return; }
       if (e.target.closest("[data-more]")) { sheet.hidden = !sheet.hidden; document.body.classList.toggle("sheet-open", !sheet.hidden); return; }
-      if (!sheet.hidden && (e.target.closest("[data-tab]") || e.target === sheet || e.target.closest("[data-close-sheet]"))) { sheet.hidden = true; document.body.classList.remove("sheet-open"); }
+      if (!sheet.hidden && (e.target.closest("button[data-tab]") || e.target === sheet || e.target.closest("[data-close-sheet]"))) { sheet.hidden = true; document.body.classList.remove("sheet-open"); }
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !sheet.hidden) { sheet.hidden = true; document.body.classList.remove("sheet-open"); } });
   }
