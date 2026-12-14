@@ -314,13 +314,15 @@
     loading("الحسابات");
     try { STAFF = (await A.call("staffList")).staff; } catch (e) { K.toast(e.message); return; }
     const noPhone = STAFF.filter((s) => s.active && !s.phone).length;
+    const noPass = STAFF.filter((s) => s.active && !s.hasPassword).length;
     const by = (r) => STAFF.filter((s) => s.roles.includes(r)).length;
-    $("#view").innerHTML = `<div class="wrap step">${A.hero("لوحة الإدارة", "الحسابات", "مديرو المشاريع ونوابهم والمعتمدون ومسؤول المنصة الوطنية. يدخلون بجوالهم برمز تحقق.", STAFF.filter((s) => s.active).length)}
+    $("#view").innerHTML = `<div class="wrap step">${A.hero("لوحة الإدارة", "الحسابات", "مديرو المشاريع ونوابهم والمعتمدون ومسؤول المنصة الوطنية. يدخلون بجوالهم وكلمة المرور.", STAFF.filter((s) => s.active).length)}
       ${noPhone ? `<div class="note-box"><strong>أكمل أرقام الجوال</strong>${toAr(noPhone)} حساب بلا جوال، فلا يستطيع الدخول ولا تصله تنبيهات الاعتماد. اضغط عليه وأضف رقمه.</div>` : ""}
+      ${noPass ? `<div class="note-box"><strong>كلمات مرور ناقصة</strong>${toAr(noPass)} حساب بلا كلمة مرور، فلا يدخل إلا من رابط يصله في رسالة. اضغط عليه واضبط له كلمة مرور.</div>` : ""}
       <div class="stat-row">${["pm", "deputy", "programs", "exec", "finance", "platform"].map((r) => `<div class="stat"><b>${toAr(by(r))}</b><span>${ROLES[r]}</span></div>`).join("")}</div>
       <div class="pj-actions"><button class="btn btn-primary btn-icon" type="button" id="stNew">${ic.plus}حساب جديد</button></div>
       <div class="pj-list">${STAFF.map((s) => `<button class="staff-row" type="button" data-st="${esc(s.id)}" style="${s.active ? "" : "opacity:.55"}"><span>${esc(s.name)}<small>${esc(s.title || "")}${s.title ? " — " : ""}${s.roles.map((r) => ROLES[r] || r).join("، ") || "بلا صلاحية"}</small></span>
-        <span class="chips">${s.phone ? `<span class="chip" dir="ltr">${esc(s.phone)}</span>` : '<span class="chip warn">بلا جوال</span>'}${s.active ? "" : '<span class="chip">موقوف</span>'}</span></button>`).join("") || '<p class="empty">لا توجد حسابات</p>'}</div></div>`;
+        <span class="chips">${s.phone ? `<span class="chip" dir="ltr">${esc(s.phone)}</span>` : '<span class="chip warn">بلا جوال</span>'}${s.active && !s.hasPassword ? '<span class="chip warn">بلا كلمة مرور</span>' : ""}${s.active ? "" : '<span class="chip">موقوف</span>'}</span></button>`).join("") || '<p class="empty">لا توجد حسابات</p>'}</div></div>`;
     $("#stNew").onclick = () => editStaff(null);
     $("#view").onclick = (e) => { const b = e.target.closest("[data-st]"); if (b) editStaff(STAFF.find((s) => s.id === b.dataset.st)); };
   }
@@ -330,13 +332,14 @@
       ${A.fld("sfName", "الاسم", A.inp("sfName", s.name))}
       <div class="grid grid-2">${A.fld("sfPhone", "الجوال", A.inp("sfPhone", s.phone, 'inputmode="tel" dir="ltr" placeholder="05xxxxxxxx"'))}${A.fld("sfEmail", "البريد", A.inp("sfEmail", s.email, 'dir="ltr"'))}</div>
       <div class="grid grid-2">${A.fld("sfId", "رقم الهوية (اختياري)", A.inp("sfId", s.nationalId, 'inputmode="numeric" dir="ltr"'))}${A.fld("sfTitle", "الصفة", A.inp("sfTitle", s.title))}</div>
+      ${A.fld("sfPass", s.hasPassword ? "كلمة مرور جديدة" : "كلمة المرور", A.inp("sfPass", "", 'type="password" autocomplete="new-password" dir="ltr"'), s.hasPassword ? "اتركها فارغة لإبقاء الحالية." : "٨ خانات على الأقل. أعطها لصاحب الحساب، ويقدر يغيّرها من «حسابي».")}
       <div class="field"><span class="field-label">الصلاحيات</span><div class="chk-grid">${Object.keys(ROLES).map((r) => `<label class="toggle"><span class="t">${ROLES[r]}</span><input type="checkbox" data-role="${r}" ${s.roles.includes(r) ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>`).join("")}</div>
         <p class="hint">المعتمدون في المسير: مدير إدارة البرامج، ثم المدير التنفيذي، ثم المالية.</p></div>
       ${s.id ? `<label class="toggle"><span class="t">الحساب نشط</span><input type="checkbox" id="sfActive" ${s.active ? "checked" : ""}><span class="sw" aria-hidden="true"></span></label>` : ""}
     </div>`, `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="sfSave">حفظ</button>`);
     $("#sfSave").onclick = async (e) => {
       const v = (id) => $("#" + id).value.trim();
-      const out = { id: s.id, name: v("sfName"), phone: T.toEn(v("sfPhone")).replace(/\D/g, ""), email: v("sfEmail"), nationalId: T.toEn(v("sfId")).replace(/\D/g, ""), title: v("sfTitle"),
+      const out = { id: s.id, name: v("sfName"), phone: T.toEn(v("sfPhone")).replace(/\D/g, ""), email: v("sfEmail"), nationalId: T.toEn(v("sfId")).replace(/\D/g, ""), title: v("sfTitle"), password: $("#sfPass").value,
         roles: $$("[data-role]").filter((i) => i.checked).map((i) => i.dataset.role) };
       if ($("#sfActive")) out.active = $("#sfActive").checked;
       e.target.disabled = true;

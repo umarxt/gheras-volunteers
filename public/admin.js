@@ -41,41 +41,38 @@
   // ——— الدخول ———
   K.theme.init();
   if (!T.LIVE) $("#gateSub").innerHTML = 'العقود والبرامج والمشرفون والإعدادات<br><span class="mode-pill">وضع التجربة — الرمز 1234</span>';
-  // رمز الإدارة (المرحلة الأولى) أو الجوال/الهوية لأصحاب الحسابات (رمز تحقق على الواتساب أو البريد)
+  // رمز الإدارة (المرحلة الأولى) أو الجوال/الهوية لأصحاب الحسابات (ثم كلمة المرور، بدون رمز تحقق على الجوال)
   const looksLikeLogin = (v) => /^\d{9,10}$/.test(T.toEn(v).replace(/[\s-]/g, ""));
   function setMe(r) { ME = Object.assign({ name: "", roles: [], kind: "" }, r.me || {}); ROLE = isAdmin() ? "admin" : "uploader"; }
   K.portalGate({
     emptyMsg: "أدخل رمز الدخول أو جوالك",
     verify: async (val) => {
-      if (looksLikeLogin(val)) return otpFlow(T.toEn(val).replace(/\D/g, ""));
+      if (looksLikeLogin(val)) return passFlow(T.toEn(val).replace(/\D/g, ""));
       try { const r = await T.call("adminLogin", { admin: val, siteUrl: location.href }); CODE = val; SESS = ""; setMe(r); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; }
     },
     onEnter: async () => { try { if (CODE) sessionStorage.setItem(SK, CODE); } catch (e) {} await enter(); }
   });
-  async function otpFlow(login) {
-    let st;
-    try { st = await T.call("otpStart", { login }); } catch (e) { return { ok: false, error: e.message }; }
+  function passFlow(login) {
     return new Promise((resolve) => {
-      const where = st.to ? `أرسلنا رمز التحقق ${st.channel === "whatsapp" ? "على الواتساب" : "إلى بريدك"} <bdi dir="ltr">${esc(st.to)}</bdi>.` : "إذا كان الرقم مسجلا في حسابات المنصة، يصلك رمز التحقق على الواتساب أو البريد.";
-      modal("رمز التحقق", `<p class="lead" style="margin:0 0 14px">${where}</p>
-        ${st.testCode ? `<p class="hint" style="margin:0 0 12px"><span class="mode-pill">بيئة الاختبار — الرمز ${esc(st.testCode)}</span></p>` : ""}
-        <div class="field"><label for="otpCode">الرمز</label><input class="input" id="otpCode" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6"></div><p class="form-msg" id="otpMsg" role="alert"></p>`,
-        `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="otpGo">دخول</button>`);
+      modal("كلمة المرور", `<p class="lead" style="margin:0 0 14px">الدخول بالرقم <bdi dir="ltr">${esc(login)}</bdi></p>
+        <div class="field"><label for="pwIn">كلمة المرور</label><input class="input" id="pwIn" type="password" autocomplete="current-password" dir="ltr"></div>
+        <p class="hint" style="margin:0">نسيتها؟ اطلب من الإدارة ضبط كلمة مرور جديدة لحسابك.</p><p class="form-msg" id="pwMsg" role="alert"></p>`,
+        `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="pwGo">دخول</button>`);
       onModalClose = () => resolve({ ok: false, error: "لم يكتمل الدخول" });
       const go = async () => {
-        const code = T.toEn($("#otpCode").value).replace(/\D/g, "");
-        if (code.length !== 6) { $("#otpMsg").textContent = "الرمز ٦ أرقام"; return; }
-        $("#otpGo").disabled = true;
+        const password = $("#pwIn").value;
+        if (!password) { $("#pwMsg").textContent = "اكتب كلمة المرور"; return; }
+        $("#pwGo").disabled = true;
         try {
-          const r = await T.call("otpVerify", { login, code });
+          const r = await T.call("staffLogin", { login, password });
           SESS = r.sess; CODE = ""; try { localStorage.setItem(SK_SESS, SESS); } catch (e) {}
           const me = await T.call("adminLogin", { sess: SESS, siteUrl: location.href }); setMe(me);
           onModalClose = null; closeModal(); resolve({ ok: true });
-        } catch (e) { $("#otpMsg").textContent = e.message; $("#otpGo").disabled = false; }
+        } catch (e) { $("#pwMsg").textContent = e.message; $("#pwGo").disabled = false; }
       };
-      $("#otpGo").onclick = go;
-      $("#otpCode").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-      setTimeout(() => $("#otpCode").focus(), 60);
+      $("#pwGo").onclick = go;
+      $("#pwIn").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      setTimeout(() => $("#pwIn").focus(), 60);
     });
   }
   let afterEnter = null; // { purpose, ref } من رابط الدخول بضغطة
@@ -117,7 +114,8 @@
     let pending = null;
     const prev = () => `<span class="ph-prev ${ME.photo || pending ? "has" : ""}" id="phPrev">${pending || ME.photo ? `<img alt="" src="${pending || ME.photo}">` : initials()}</span>`;
     modal("صورة حسابي", `<div class="ph-wrap">${prev()}<div class="ph-side"><p class="lead" style="margin:0 0 10px">تظهر صورتك بجانب اسمك <strong style="font-weight:500">${esc(ME.name || "")}</strong> في القائمة.</p><input type="file" id="phFile" accept="image/png,image/jpeg,image/webp" data-max="8388608"><p class="hint" style="margin:8px 0 0">نقصّها لك مربعة من الوسط. الأفضل صورة وجه واضحة.</p></div></div>`,
-      `<button class="btn btn-primary" type="button" id="phSave" disabled>حفظ الصورة</button>${ME.photo ? '<button class="btn btn-danger" type="button" id="phDel">حذف الصورة</button>' : ""}<span class="grow"></span><button class="btn btn-line" type="button" data-close>إغلاق</button>`);
+      `<button class="btn btn-primary" type="button" id="phSave" disabled>حفظ الصورة</button>${ME.photo ? '<button class="btn btn-danger" type="button" id="phDel">حذف الصورة</button>' : ""}${ME.kind === "staff" ? '<button class="btn btn-line" type="button" id="phPass">كلمة المرور</button>' : ""}<span class="grow"></span><button class="btn btn-line" type="button" data-close>إغلاق</button>`);
+    if ($("#phPass")) $("#phPass").onclick = openPassword;
     $("#phFile").onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try { pending = await cropSquare(f, 320); $("#phPrev").outerHTML = prev(); $("#phSave").disabled = false; } catch (x) { K.toast(x.message, 4000); }
@@ -131,6 +129,18 @@
       e.currentTarget.disabled = true; e.currentTarget.textContent = "جار الحذف…";
       try { await call("mePhotoSave", { clear: true }); apply(""); K.toast("حذفنا صورتك"); } catch (x) { K.toast(x.message, 4200); e.currentTarget.disabled = false; e.currentTarget.textContent = "حذف الصورة"; }
     };
+  }
+  function openPassword() {
+    modal("تغيير كلمة المرور", `<div class="grid">${fld("npw1", "كلمة المرور الجديدة", inp("npw1", "", 'type="password" autocomplete="new-password" dir="ltr"'), "٨ خانات على الأقل.")}${fld("npw2", "أعد كتابتها", inp("npw2", "", 'type="password" autocomplete="new-password" dir="ltr"'))}<p class="form-msg" id="npwMsg" role="alert"></p></div>`,
+      `<button class="btn btn-ghost" type="button" data-close>إلغاء</button><span class="grow"></span><button class="btn btn-primary" type="button" id="npwSave">حفظ</button>`);
+    $("#npwSave").onclick = async (e) => {
+      const a = $("#npw1").value, b = $("#npw2").value;
+      if (a.length < 8) { $("#npwMsg").textContent = "كلمة المرور ٨ خانات على الأقل"; return; }
+      if (a !== b) { $("#npwMsg").textContent = "الكلمتان غير متطابقتين"; return; }
+      e.currentTarget.disabled = true;
+      try { await call("mePassword", { password: a }); closeModal(); K.toast("تم تغيير كلمة المرور"); } catch (x) { $("#npwMsg").textContent = x.message; e.currentTarget.disabled = false; }
+    };
+    setTimeout(() => $("#npw1").focus(), 60);
   }
   document.addEventListener("click", (e) => { if (e.target.closest("[data-photo]")) openPhoto(); });
   function go(t) {
@@ -1042,7 +1052,7 @@
     return `<div class="card"><h2 class="card-title">تشغيل المشاريع والمسير</h2><p class="hint" style="margin:-10px 0 14px">تسري على كل المشاريع من لحظة الحفظ.</p>
       ${P2_NUM.map(([title, list]) => `<h3 class="p2-h">${title}</h3><div class="grid grid-2">${list.map(num).join("")}${extra(title)}</div>`).join("")}
       <h3 class="p2-h">مراكز التكلفة (برامج غراس)</h3>${fld("p2_programs", "برنامج في كل سطر، بترتيب أعمدة «توزيع مراكز التكلفة» في كشف المكافآت", `<textarea class="input" id="p2_programs" rows="5">${esc((s.gherasPrograms || []).join("\n"))}</textarea>`)}
-      <h3 class="p2-h">نماذج الواتساب المعتمدة</h3><p class="hint" style="margin:-4px 0 10px">فعّل النموذج بعد أن تعتمده Meta. وما لم يُفعّل يصل نصه بالبريد.</p>
+      <h3 class="p2-h">نماذج الواتساب المعتمدة</h3><p class="hint" style="margin:-4px 0 10px">نموذجان فقط: «تأكيد العقد» يرسل دائما، و«باقي التفاصيل» تمر منه كل التنبيهات الأخرى. فعّله بعد أن تعتمده Meta، وما لم يُفعّل يصل نصه بالبريد. لا يوجد رمز تحقق على الجوال.</p>
       <div class="p2-tpls">${tpls.map((t) => `<label class="p2-check"><input type="checkbox" data-p2wa="${esc(t.key)}" ${ok.indexOf(t.key) >= 0 ? "checked" : ""}><span><b dir="ltr">${esc(t.key)}</b><small>${esc(t.text)}…</small></span></label>`).join("")}</div>
       ${st.env === "test" ? `<h3 class="p2-h">بيئة الاختبار</h3><label class="p2-check"><input type="checkbox" id="p2_real" ${s.testRealSend ? "checked" : ""}><span>إرسال الرسائل فعليا <small>الافتراضي: تُحاكى في سجل الرسائل ولا تُرسل</small></span></label>` : ""}</div>`;
   }
@@ -1071,9 +1081,9 @@
       <div data-static="ops" hidden>${p2Card(st)}</div>
       <div data-static="channels" hidden>
       <div class="card"><h2 class="card-title">رمز موظف منصة التطوع</h2><p class="hint" style="margin:-10px 0 14px">رمز مستقل يفتح تبويب «منصة التطوع» فقط، بدون العقود والاعتماد والإعدادات. ${st.hasUploader ? "الرمز مضبوط." : "لم يُضبط بعد."}</p>${fld("upCode", "الرمز الجديد", inp("upCode", "", 'type="password" autocomplete="new-password" dir="ltr"'), "٦ خانات على الأقل. اتركه فارغا لإبقاء الحالي.")}</div>
-      <div class="card"><h2 class="card-title">الواتساب (Kapso)</h2><p class="hint" style="margin:-10px 0 14px">يرسل رابط توقيع صاحب العمل تلقائيا من رقم الجمعية. ${wa.ready ? '<b style="color:var(--green);font-weight:500">مفعّل</b>' : '<b style="color:var(--danger);font-weight:500">غير مفعّل</b>'}</p><div class="grid">
+      <div class="card"><h2 class="card-title">الواتساب (Kapso)</h2><p class="hint" style="margin:-10px 0 14px">يرسل رابط توقيع الميثاق لصاحب العمل وولي الأمر تلقائيا من رقم الجمعية. ${wa.ready ? '<b style="color:var(--green);font-weight:500">مفعّل</b>' : '<b style="color:var(--danger);font-weight:500">غير مفعّل</b>'}</p><div class="grid">
         <div class="grid grid-2">${fld("waPhoneId", "معرف رقم الواتساب (Phone Number ID)", inp("waPhoneId", wa.phoneNumberId, 'dir="ltr"'))}${fld("waKey", "مفتاح Kapso (API Key)", inp("waKey", "", 'type="password" autocomplete="new-password" dir="ltr" placeholder="' + (wa.hasKey ? "محفوظ، اكتب مفتاحا جديدا لاستبداله" : "") + '"'))}</div>
-        <div class="grid grid-2">${fld("waTpl", "اسم القالب المعتمد", inp("waTpl", wa.template || "employer_signature", 'dir="ltr"'))}${fld("waLang", "لغة القالب", inp("waLang", wa.lang || "ar", 'dir="ltr"'))}</div>
+        <div class="grid grid-2">${fld("waTpl", "اسم قالب «تأكيد العقد» المعتمد", inp("waTpl", wa.template || "employer_signature", 'dir="ltr"'))}${fld("waLang", "لغة القالب", inp("waLang", wa.lang || "ar", 'dir="ltr"'))}</div>
         ${fld("waUrl", "عنوان الإرسال", inp("waUrl", wa.url || "", 'dir="ltr" placeholder="https://api.kapso.ai/meta/whatsapp/v24.0/{phone_number_id}/messages"'), "اتركه فارغا لاستخدام العنوان الافتراضي")}
         <p class="hint">نص القالب: السلام عليكم، طلب منك {{1}} التوقيع على ميثاق التطوع في {{2}} لدى جمعية غراس لتنمية الطفل. للاطلاع والتوقيع: {{3}}</p>
         ${wa.ready ? '<div class="row-actions"><input class="input" id="waTestTo" dir="ltr" inputmode="tel" maxlength="10" placeholder="05xxxxxxxx" style="max-width:200px"><button class="btn btn-line btn-sm" type="button" id="waTest">رسالة تجربة</button></div>' : ""}
