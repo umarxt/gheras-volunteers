@@ -271,7 +271,7 @@ const TABLES = {
   staff: { name: 'الحسابات', pk: 'id', cols: [
     ['id', 'المعرف'], ['name', 'الاسم'], ['phone', 'الجوال'], ['email', 'البريد'], ['nationalId', 'رقم الهوية'],
     ['roles', 'الصلاحيات'], ['title', 'الصفة'], ['active', 'نشط'], ['created', 'تاريخ الإنشاء'], ['updated', 'آخر تحديث'], ['lastLogin', 'آخر دخول'],
-    ['signatureId', 'ملف التوقيع'], ['stampId', 'ملف الختم الشخصي'], ['photoId', 'صورة الحساب']
+    ['signatureId', 'ملف التوقيع'], ['stampId', 'ملف الختم الشخصي'], ['photoId', 'صورة الحساب'], ['passHash', 'كلمة المرور (مشفرة)']
   ] },
   sessions: { name: 'الجلسات', pk: 'token', cols: [
     ['token', 'الرمز'], ['who', 'الحساب'], ['kind', 'النوع'], ['created', 'الإنشاء'], ['expires', 'الانتهاء']
@@ -462,71 +462,55 @@ function* audit(who, action, ref, detail) {
 }
 
 // ———— core/04-messages.js ————
-/* الرسائل: واتساب عبر Kapso، والبريد بديلا إلى أن تعتمد Meta النماذج.
+/* الرسائل: واتساب عبر Kapso، والبريد بديلا.
+ * نموذجان فقط في الواتساب (يُعتمدان من Meta، فئة UTILITY):
+ *   contract_confirm — تأكيد العقد: رابط توقيع الميثاق لصاحب العمل أو ولي الأمر.
+ *   details          — باقي التفاصيل: نموذج عام لكل التنبيهات الأخرى (نص + رابط).
+ * لا يوجد رمز تحقق على الجوال: أصحاب الحسابات يدخلون بكلمة مرور.
  * في بيئة الاختبار لا يرسل شيء فعليا (إلا إذا فُعّل testRealSend): تُحفظ الرسالة في جدول الرسائل (outbox) بحالة محاكاة. */
 
 const MSG = {
-  employer_signature: { cat: 'UTILITY', vars: ['اسم المتطوع', 'البرنامج', 'رابط التوقيع'],
+  contract_confirm: { cat: 'UTILITY', vars: ['اسم المتطوع', 'البرنامج', 'رابط التوقيع'],
     text: 'السلام عليكم، طلب منك {{1}} التوقيع على ميثاق التطوع في {{2}} لدى جمعية غراس لتنمية الطفل. للاطلاع والتوقيع: {{3}}',
-    subject: 'طلب توقيع ميثاق التطوع', title: 'توقيع صاحب العمل' },
-  guardian_signature: { cat: 'UTILITY', vars: ['اسم المتطوع', 'المشروع', 'رابط التوقيع'],
-    text: 'السلام عليكم، سجّل ابنكم/ابنتكم {{1}} متطوعا في {{2}} لدى جمعية غراس لتنمية الطفل، ويحتاج ميثاق التطوع موافقة ولي الأمر وتوقيعه. للاطلاع والتوقيع: {{3}}',
-    subject: 'موافقة ولي الأمر على ميثاق التطوع', title: 'توقيع ولي الأمر' },
-  login_code: { cat: 'AUTHENTICATION', vars: ['رمز التحقق'],
-    text: 'رمز التحقق للدخول إلى منصة تطوع غراس: {{1}}. لا تشاركه مع أحد.',
-    subject: 'رمز الدخول — تطوع غراس', title: 'رمز الدخول', otp: true },
-  volunteer_update: { cat: 'UTILITY', vars: ['الاسم', 'المشروع', 'الحالة', 'الرابط'],
-    text: 'أهلا {{1}}، تحديث على تطوعك في {{2}}: {{3}}. للتفاصيل: {{4}}',
-    subject: 'تحديث على تطوعك', title: 'تحديث على تطوعك' },
-  staff_alert: { cat: 'UTILITY', vars: ['الاسم', 'المطلوب', 'المشروع', 'الرابط'],
-    text: 'أهلا {{1}}، لديك في منصة تطوع غراس: {{2}} — {{3}}. للاطلاع: {{4}}',
-    subject: 'مطلوب منك في تطوع غراس', title: 'مطلوب منك' },
-  payroll_approval: { cat: 'UTILITY', vars: ['الاسم', 'الدورة', 'الملخص', 'رابط الاعتماد'],
-    text: 'أهلا {{1}}، مسير مكافآت المتطوعين لدورة {{2}} جاهز لاعتمادك ({{3}}). للاعتماد بضغطة: {{4}}',
-    subject: 'مسير المكافآت بانتظار اعتمادك', title: 'اعتماد المسير' },
-  payroll_late: { cat: 'UTILITY', vars: ['الاسم', 'الدورة', 'المتأخرون', 'الرابط'],
-    text: 'أهلا {{1}}، لم يكتمل اعتماد مسير دورة {{2}}. المتأخر: {{3}}. للمتابعة: {{4}}',
-    subject: 'تأخر اعتماد المسير', title: 'تأخر اعتماد المسير' },
-  checkout_reminder: { cat: 'UTILITY', vars: ['الاسم', 'المشروع', 'المهلة بالدقائق', 'الرابط'],
-    text: 'أهلا {{1}}، انتهى دوامك في {{2}}. سجّل خروجك خلال {{3}} دقائق من هنا: {{4}}',
-    subject: 'سجّل خروجك', title: 'سجّل خروجك' },
-  mid_check: { cat: 'UTILITY', vars: ['الاسم', 'المشروع', 'المهلة بالدقائق', 'الرابط'],
-    text: 'أهلا {{1}}، أكّد وجودك في {{2}} خلال {{3}} دقيقة من هنا: {{4}}',
-    subject: 'أكّد وجودك', title: 'تأكيد منتصف الدوام' },
-  weekly_report: { cat: 'UTILITY', vars: ['الاسم', 'أيام الحضور', 'أيام الغياب', 'الساعات المعتمدة', 'الرابط'],
-    text: 'أهلا {{1}}، تقريرك الأسبوعي في غراس: حضرت {{2}}، وغبت {{3}}، وساعاتك المعتمدة {{4}}. التفاصيل: {{5}}',
-    subject: 'تقريرك الأسبوعي — تطوع غراس', title: 'تقريرك الأسبوعي' },
-  adjustment_approved: { cat: 'UTILITY', vars: ['الاسم', 'الإضافة', 'المتطوع', 'المشروع', 'رابط إعلام المتطوع', 'رابط سأعلمه بنفسي'],
-    text: 'أهلا {{1}}، اعتمدت الإدارة إضافة {{2}} لـ {{3}} في {{4}}. لإعلام المتطوع: {{5}} — أو سأعلمه بنفسي: {{6}}',
-    subject: 'اعتُمدت الإضافة', title: 'اعتُمدت الإضافة' },
-  adjustment_notice: { cat: 'UTILITY', vars: ['الاسم', 'الإضافة', 'المشروع', 'المبرر'],
-    text: 'أهلا {{1}}، أُضيف لك {{2}} في {{3}}، والسبب: {{4}}. شكرا لعطائك.',
-    subject: 'إضافة على مكافأتك', title: 'إضافة على مكافأتك' },
-  payout_hours: { cat: 'UTILITY', vars: ['الاسم', 'الدورة', 'الساعات', 'موعد الصرف'],
-    text: 'أهلا {{1}}، ساعاتك المعتمدة في دورة {{2}}: {{3}} ساعة، وموعد الصرف {{4}}. شكرا لأثرك.',
-    subject: 'ساعاتك المعتمدة — تطوع غراس', title: 'ساعاتك المعتمدة' },
-  task_assigned: { cat: 'UTILITY', vars: ['الاسم', 'المشروع', 'المهمة', 'الموعد', 'الرابط'],
-    text: 'أهلا {{1}}، أضيفت لك مهمة في {{2}}: {{3}}، الموعد {{4}}. للتفاصيل والتحضير: {{5}}',
-    subject: 'مهمة جديدة', title: 'مهمة جديدة' }
+    subject: 'طلب توقيع ميثاق التطوع', title: 'تأكيد العقد' },
+  details: { cat: 'UTILITY', vars: ['الاسم', 'التفاصيل', 'الرابط'],
+    text: 'أهلا {{1}}، {{2}}. للتفاصيل: {{3}}',
+    subject: 'تحديث من تطوع غراس', title: 'تحديث' }
 };
 
-function fillMsg(key, params) {
-  return MSG[key].text.replace(/\{\{(\d+)\}\}/g, function (_, i) { const v = params[+i - 1]; return v == null ? '' : String(v); });
+/* أنواع التنبيهات الأخرى: كلها تُرسل بنموذج «باقي التفاصيل».
+ * say: نص التفاصيل ({{n}} من معاملات النوع)، link: رقم معامل الرابط إن وُجد (وإلا opts.link ثم رابط المنصة). */
+const KINDS = {
+  volunteer_update: { say: 'تحديث على تطوعك في {{2}}: {{3}}', link: 4, subject: 'تحديث على تطوعك', title: 'تحديث على تطوعك' },
+  staff_alert: { say: 'لديك في منصة تطوع غراس: {{2}} — {{3}}', link: 4, subject: 'مطلوب منك في تطوع غراس', title: 'مطلوب منك' },
+  payroll_approval: { say: 'مسير مكافآت المتطوعين لدورة {{2}} جاهز لاعتمادك ({{3}})', link: 4, subject: 'مسير المكافآت بانتظار اعتمادك', title: 'اعتماد المسير' },
+  payroll_late: { say: 'لم يكتمل اعتماد مسير دورة {{2}}. المتأخر: {{3}}', link: 4, subject: 'تأخر اعتماد المسير', title: 'تأخر اعتماد المسير' },
+  checkout_reminder: { say: 'انتهى دوامك في {{2}}. سجّل خروجك خلال {{3}} دقائق', link: 4, subject: 'سجّل خروجك', title: 'سجّل خروجك' },
+  mid_check: { say: 'أكّد وجودك في {{2}} خلال {{3}} دقيقة', link: 4, subject: 'أكّد وجودك', title: 'تأكيد منتصف الدوام' },
+  weekly_report: { say: 'تقريرك الأسبوعي في غراس: حضرت {{2}}، وغبت {{3}}، وساعاتك المعتمدة {{4}}', link: 5, subject: 'تقريرك الأسبوعي — تطوع غراس', title: 'تقريرك الأسبوعي' },
+  adjustment_approved: { say: 'اعتمدت الإدارة إضافة {{2}} لـ {{3}} في {{4}}. لإعلام المتطوع افتح الرابط، أو أعلمه بنفسك من هنا: {{6}}', link: 5, subject: 'اعتُمدت الإضافة', title: 'اعتُمدت الإضافة' },
+  adjustment_notice: { say: 'أُضيف لك {{2}} في {{3}}، والسبب: {{4}}. شكرا لعطائك', subject: 'إضافة على مكافأتك', title: 'إضافة على مكافأتك' },
+  payout_hours: { say: 'ساعاتك المعتمدة في دورة {{2}}: {{3}} ساعة، وموعد الصرف {{4}}. شكرا لأثرك', subject: 'ساعاتك المعتمدة — تطوع غراس', title: 'ساعاتك المعتمدة' },
+  task_assigned: { say: 'أضيفت لك مهمة في {{2}}: {{3}}، الموعد {{4}}', link: 5, subject: 'مهمة جديدة', title: 'مهمة جديدة' }
+};
+
+function fillText(t, params) {
+  return String(t).replace(/\{\{(\d+)\}\}/g, function (_, i) { const v = params[+i - 1]; return v == null ? '' : String(v); });
 }
+function fillMsg(key, params) { return fillText(MSG[key].text, params); }
 
 // ——— الواتساب ———
 function* waConfig() {
   return { phoneNumberId: (yield KV.get('WA_PHONE_ID')) || '', apiKey: (yield KV.get('WA_KEY')) || '',
     template: (yield KV.get('WA_TEMPLATE')) || CONFIG.WA_TEMPLATE, lang: (yield KV.get('WA_LANG')) || CONFIG.WA_LANG, url: (yield KV.get('WA_URL')) || '' };
 }
-function* sendWhatsapp(phone, params, templateName, otp) {
+function* sendWhatsapp(phone, params, templateName) {
   const w = yield* waConfig();
   if (!w.phoneNumberId || !w.apiKey) throw new Error('الواتساب غير مفعّل: أضف معرف الرقم والمفتاح من الإعدادات');
   const to = '966' + digits(phone).replace(/^0/, '');
   const url = (w.url || CONFIG.WA_URL).replace('{phone_number_id}', encodeURIComponent(w.phoneNumberId));
   const headers = {}; headers[CONFIG.WA_KEY_HEADER] = w.apiKey;
   const comps = [{ type: 'body', parameters: params.map(function (t) { return { type: 'text', text: String(t == null ? '' : t).slice(0, 500) }; }) }];
-  if (otp) comps.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: String(params[0]) }] });
   const res = yield Net.fetch(url, { method: 'post', contentType: 'application/json', headers: headers,
     payload: JSON.stringify({ messaging_product: 'whatsapp', to: to, type: 'template',
       template: { name: templateName || w.template, language: { code: w.lang }, components: comps } }) });
@@ -569,22 +553,31 @@ function* outbox(channel, to, template, text, status, ref) {
 }
 
 /* إرسال تنبيه لشخص: { name, phone, email }
- * القناة: واتساب إذا كان النموذج معتمدا من Meta (أو كان نموذج صاحب العمل/ولي الأمر)، وإلا البريد.
+ * key: contract_confirm، أو نوع من KINDS (يُحوَّل إلى نموذج details).
+ * القناة: واتساب إذا كان النموذج معتمدا من Meta (وتأكيد العقد دائما)، وإلا البريد.
  * يرجع { ok, channel } */
 function* notify(person, key, params, opts) {
   opts = opts || {};
+  const kind = KINDS[key];
+  let subject, title;
+  if (kind) {
+    const link = (kind.link && params[kind.link - 1]) || opts.link || (yield* siteBase()) || '';
+    params = [params[0], fillText(kind.say, params), link];
+    subject = kind.subject; title = kind.title; key = 'details';
+  }
   const def = MSG[key]; if (!def) throw new Error('نموذج غير معروف: ' + key);
+  subject = subject || def.subject; title = title || def.title;
   const s = yield* settings(), w = yield* waConfig();
   const text = fillMsg(key, params);
   const link = opts.link || '';
   const waReady = !!(w.apiKey && w.phoneNumberId) && okPhone(person.phone || '') &&
-    (s.waApproved.indexOf(key) >= 0 || key === 'employer_signature' || opts.forceWa);
+    (s.waApproved.indexOf(key) >= 0 || key === 'contract_confirm' || opts.forceWa);
   const simulate = isTest() && !s.testRealSend;
   if (waReady || (simulate && okPhone(person.phone || '') && !opts.emailOnly)) {
     if (simulate) { yield* outbox('whatsapp', person.phone, key, text, 'محاكاة', opts.ref); return { ok: true, channel: 'whatsapp' }; }
     try {
-      const name = key === 'employer_signature' ? w.template : key;
-      yield* sendWhatsapp(person.phone, params, name, def.otp);
+      const name = key === 'contract_confirm' ? w.template : key;
+      yield* sendWhatsapp(person.phone, params, name);
       yield* outbox('whatsapp', person.phone, key, text, 'أُرسل', opts.ref);
       return { ok: true, channel: 'whatsapp' };
     } catch (e) {
@@ -594,7 +587,7 @@ function* notify(person, key, params, opts) {
   }
   if (person.email && !opts.waOnly) {
     const body = '<p>' + h(text).replace(/https?:\/\/\S+/g, function (u) { return u === h(link) ? '' : '<a href="' + u + '" style="color:#1C437D">' + u + '</a>'; }) + '</p>';
-    const ok = yield* mail(person.email, def.subject, def.title, body, link ? { text: opts.linkText || 'فتح', url: link } : null);
+    const ok = yield* mail(person.email, subject, title, body, link ? { text: opts.linkText || 'فتح', url: link } : null);
     return { ok: ok, channel: 'email' };
   }
   return { ok: false, channel: '' };
@@ -862,9 +855,9 @@ function* apiDoc(p) {
 // ——— توقيع صاحب العمل أو ولي الأمر (من رابط الواتساب) ———
 const SIGNERS = {
   employer: { phone: 'employerPhone', token: 'employerToken', sig: 'employerSigId', at: 'employerSignedAt', wa: 'waStatus', status: STATUS.EMPLOYER,
-    msg: 'employer_signature', label: 'صاحب العمل', folder: 'employer' },
+    msg: 'contract_confirm', label: 'صاحب العمل', folder: 'employer' },
   guardian: { phone: 'guardianPhone', token: 'guardianToken', sig: 'guardianSigId', at: 'guardianSignedAt', wa: 'guardianWaStatus', status: STATUS.GUARDIAN,
-    msg: 'guardian_signature', label: 'ولي الأمر', folder: 'employer' }
+    msg: 'contract_confirm', label: 'ولي الأمر', folder: 'employer' }
 };
 function* regBySignerToken(t) {
   t = String(t || '');
@@ -1608,15 +1601,15 @@ function nationalityText(p) { return p.nationality === 'سعودي' ? 'سعود�
 // ———— core/20-auth.js ————
 /* الحسابات والدخول.
  * - رمز الإدارة (المرحلة الأولى) يبقى يعمل: صلاحية admin، ورمز موظف المنصة: صلاحية platform.
- * - الحسابات بالأسماء (مدير مشروع، نائب، المعتمدون، مسؤول المنصة…) تدخل برمز تحقق يصل الواتساب أو البريد،
- *   وتنشأ لها جلسة ٣٠ يوما. في بيئة الاختبار يظهر الرمز على الشاشة.
+ * - الحسابات بالأسماء (مدير مشروع، نائب، المعتمدون، مسؤول المنصة…) تدخل بالجوال أو الهوية وكلمة مرور
+ *   (تضبطها الإدارة، ويغيّرها صاحب الحساب من «حسابي»)، وتنشأ لها جلسة ٣٠ يوما. لا يوجد رمز تحقق على الجوال.
  * - روابط الدخول بضغطة (في رسائل الاعتماد) تفتح الجلسة مباشرة لعملية محددة. */
 
 const SESSION_DAYS = 30;
 
 function* staffList() { return (yield DB.all('staff')).filter(function (s) { return s.active !== NO; }); }
 function staffRoles(s) { return String(s.roles || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
-function publicStaff(s) { return s ? { id: s.id, name: s.name, phone: s.phone, email: s.email, nationalId: s.nationalId, roles: staffRoles(s), title: s.title, active: s.active !== NO } : null; }
+function publicStaff(s) { return s ? { id: s.id, name: s.name, phone: s.phone, email: s.email, nationalId: s.nationalId, roles: staffRoles(s), title: s.title, active: s.active !== NO, hasPassword: !!s.passHash } : null; }
 
 // من هو صاحب الطلب؟ { kind, id, name, roles }
 function* whoAmI(p) {
@@ -1646,50 +1639,37 @@ function need(who, roles) {
   fail('ليس لديك صلاحية لهذه العملية', 'perm');
 }
 
-// ——— رمز التحقق ———
-/* رمز الدخول: يُرسل بالواتساب متى كان مفعّلا (وبالبريد إن تعذر أو طلبه المستخدم).
- * - الجوال يُقبل بأي صيغة (05… أو 5… أو 966…).
- * - إعادة الطلب خلال صلاحية الرمز ترسل نفس الرمز، فلا تُبطل رسالة تأخر وصولها. */
-function* apiOtpStart(p) {
-  const key = normPhone(p.login);
-  if (!key) fail('اكتب جوالك أو رقم هويتك');
-  const rl = 'otp_rl_' + key, n = Number((yield Cache.get(rl)) || 0);
-  if (n >= 5) fail('طلبات كثيرة، حاول بعد ١٠ دقائق');
-  yield Cache.put(rl, String(n + 1), 600);
-  const st = (yield* staffList()).filter(function (s) { return normPhone(s.phone) === key || s.nationalId === key; })[0];
-  const out = { sent: true };
-  if (!st) return out; // لا نكشف وجود الحساب
-  const prev = J(yield Cache.get('otp_' + st.id), null);
-  const code = prev && prev.code ? prev.code : String(100000 + Math.floor(Math.random() * 900000));
-  yield Cache.put('otp_' + st.id, JSON.stringify({ code: code, tries: prev ? prev.tries : 0 }), 600);
-  yield Cache.put('otp_key_' + key, st.id, 600);
-  const mailOk = !!(yield Mail.ready()) || (isTest() && !(yield* settings()).testRealSend);
-  const phone = normPhone(st.phone), viaEmail = p.via === 'email' && !!st.email && mailOk;
-  let res = { ok: false, channel: '' };
-  for (let i = 0; i < 2 && !viaEmail && !res.ok && okPhone(phone); i++) // الواتساب، ومحاولة ثانية إن تعذر
-    res = yield* notify({ phone: phone, email: '', name: st.name }, 'login_code', [code], { forceWa: true });
-  if (!res.ok && st.email && mailOk) res = yield* notify({ phone: '', email: st.email, name: st.name }, 'login_code', [code], { emailOnly: true });
-  out.channel = res.ok ? res.channel : '';
-  out.to = res.channel === 'whatsapp' ? maskPhone(phone) : maskEmail(st.email || '');
-  out.canEmail = mailOk && !!st.email && res.channel !== 'email';
-  if (!res.ok) out.failed = okPhone(phone) ? 'تعذر إرسال الرمز على الواتساب الآن، حاول بعد دقيقة. وإن تكرر فتواصل مع الإدارة للتأكد من رقمك وتفعيل الواتساب' : 'لا يوجد لحسابك جوال صالح، تواصل مع الإدارة';
-  if (isTest()) out.testCode = code;
-  return out;
+// ——— كلمة المرور ———
+const PASS_MIN = 8;
+function* passHash(staffId, pw) { return yield* hash('pw|' + staffId + '|' + pw); }
+function checkPass(pw) {
+  pw = String(pw || '');
+  if (pw.length < PASS_MIN) fail('كلمة المرور ' + toAr(PASS_MIN) + ' خانات على الأقل');
+  if (pw.length > 128) fail('كلمة المرور طويلة');
+  return pw;
 }
-function* apiOtpVerify(p) {
-  const key = normPhone(p.login), code = digits(p.code);
-  const id = yield Cache.get('otp_key_' + key);
-  if (!id) fail('اطلب رمزا جديدا');
-  const o = J(yield Cache.get('otp_' + id), null);
-  if (!o) fail('انتهت صلاحية الرمز، اطلب رمزا جديدا');
-  if (o.code !== code) {
-    o.tries++;
-    if (o.tries >= 5) { yield Cache.del('otp_' + id); fail('محاولات كثيرة، اطلب رمزا جديدا'); }
-    yield Cache.put('otp_' + id, JSON.stringify(o), 600);
-    fail('الرمز غير صحيح');
+function* apiStaffLogin(p) {
+  const key = normPhone(p.login), pw = String(p.password || '');
+  if (!key) fail('اكتب جوالك أو رقم هويتك');
+  if (!pw) fail('اكتب كلمة المرور');
+  yield* throttle('pw_' + key);
+  const st = (yield* staffList()).filter(function (s) { return normPhone(s.phone) === key || s.nationalId === key; })[0];
+  if (!st || !st.passHash || st.passHash !== (yield* passHash(st.id, pw))) {
+    yield* failed('pw_' + key);
+    fail('الجوال أو كلمة المرور غير صحيحة. إذا لم تُضبط لك كلمة مرور فاطلبها من الإدارة');
   }
-  yield Cache.del('otp_' + id);
-  return yield* openSession(id);
+  return yield* openSession(st.id);
+}
+// صاحب الحساب يغيّر كلمة مروره (بعد الدخول، ومنها الدخول بضغطة من رابط الرسالة)
+function* apiMePassword(p) {
+  if (p.who.kind !== 'staff') fail('رمز الإدارة يتغير من «الإعدادات ← الواتساب والرموز»');
+  const st = yield DB.get('staff', p.who.id);
+  if (!st) fail('الحساب غير موجود');
+  st.passHash = yield* passHash(st.id, checkPass(p.password));
+  st.updated = now();
+  yield DB.update('staff', st);
+  yield* audit(st.name, 'تغيير كلمة المرور', st.id, '');
+  return {};
 }
 function* openSession(staffId) {
   const st = yield DB.get('staff', staffId);
@@ -1746,7 +1726,7 @@ function* apiMagic(p) {
   const t = String(p.k || '');
   if (!/^[a-f0-9]{32,}$/.test(t)) fail('الرابط غير صحيح');
   const l = yield DB.get('links', t);
-  if (!l || stampMs(l.expires) < nowMs()) fail('انتهت صلاحية الرابط، ادخل برمز التحقق');
+  if (!l || stampMs(l.expires) < nowMs()) fail('انتهت صلاحية الرابط، ادخل بجوالك وكلمة المرور');
   l.usedAt = now(); yield DB.update('links', l);
   const s = yield* openSession(l.who);
   s.purpose = l.purpose; s.ref = l.ref;
@@ -1774,6 +1754,7 @@ function* apiSaveStaff(p) {
   o = o || Object.assign(blankRow('staff'), { id: yield* newId('u'), created: now(), active: YES });
   Object.assign(o, { name: name, phone: phone, email: email, nationalId: nid, roles: roles.join(','), title: str(x.title, 120), updated: now() });
   if (x.active != null) o.active = x.active ? YES : NO;
+  if (x.password) o.passHash = yield* passHash(o.id, checkPass(x.password));
   if (isNew) yield DB.insert('staff', o); else yield DB.update('staff', o);
   yield* audit(p.who.name, isNew ? 'إضافة حساب' : 'تعديل حساب', o.id, name + ' — ' + o.roles);
   return { id: o.id };
@@ -3849,7 +3830,7 @@ function* apiOrgSave(p) {
 const APPROVER_ROLES = ['exec', 'programs', 'finance'];
 function* approverView(s) {
   return { id: s.id, name: s.name, title: s.title, phone: s.phone, email: s.email, nationalId: s.nationalId, active: s.active !== NO,
-    lastLogin: s.lastLogin || '', signature: yield* dataUrl(s.signatureId), stamp: yield* dataUrl(s.stampId) };
+    lastLogin: s.lastLogin || '', hasPassword: !!s.passHash, signature: yield* dataUrl(s.signatureId), stamp: yield* dataUrl(s.stampId) };
 }
 function* apiApproverSave(p) {
   const x = p.person || {}, role = String(p.role || '');
@@ -3871,6 +3852,7 @@ function* apiApproverSave(p) {
   else if (x.clearSignature && o.signatureId) { yield Files.del(o.signatureId); o.signatureId = ''; }
   if (x.stamp) { const old = o.stampId; o.stampId = yield Files.put('signatures', 'ختم ' + name + '.png', 'image/png', img(x.stamp)); if (old) yield Files.del(old); }
   else if (x.clearStamp && o.stampId) { yield Files.del(o.stampId); o.stampId = ''; }
+  if (x.password) o.passHash = yield* passHash(o.id, checkPass(x.password));
   if (isNew) yield DB.insert('staff', o); else yield DB.update('staff', o);
   yield* audit(p.who.name, isNew ? 'إضافة ' + ROLES[role] : 'تعديل ' + ROLES[role], o.id, name);
   return { id: o.id };
@@ -4065,7 +4047,8 @@ const ROUTES = {
   removeSupervisor: [apiRemoveSupervisor, ['admin']], saveSettings: [apiSaveSettings, ['admin']],
   adminVolunteers: [apiAdminVolunteers, ['admin', 'platform']], importVolunteers: [apiImportVolunteers, ['admin']], deleteVolunteer: [apiDeleteVolunteer, ['admin']],
   // ——— الحسابات ———
-  otpStart: [apiOtpStart, 'public'], otpVerify: [apiOtpVerify, 'public'], magic: [apiMagic, 'public'],
+  staffLogin: [apiStaffLogin, 'public'], magic: [apiMagic, 'public'],
+  mePassword: [apiMePassword, ['platform', 'pm', 'deputy', 'programs', 'exec', 'finance']],
   logout: [apiLogout, 'public'], me: [apiMe, ['platform', 'pm', 'deputy', 'programs', 'exec', 'finance']],
   staffList: [apiStaffList, ['admin']], saveStaff: [apiSaveStaff, ['admin']], peopleSearch: [apiPeopleSearch, ['admin', 'pm']],
   // ——— بيئة الاختبار ———

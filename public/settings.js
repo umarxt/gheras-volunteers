@@ -18,8 +18,8 @@
   async function managers(el) {
     el.innerHTML = '<p class="empty">جار التحميل…</p>';
     try { if (!(await load(el))) return; } catch (e) { el.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
-    const card = (a) => `<div class="card"><h2 class="card-title">${esc(R[a.role] || a.label)}</h2><p class="hint" style="margin:-10px 0 14px">${HINT[a.role] || ""} يدخل برمز تحقق يصله على جواله.</p>
-      <div class="sup-list">${a.people.map((x) => `<div class="sup-row" style="${x.active ? "" : "opacity:.55"}"><div><h4>${esc(x.name)}${x.active ? "" : " (معطّل)"}</h4><small>${esc(x.title || "")} — <bdi dir="ltr">${esc(x.phone || "بلا جوال")}</bdi></small></div>
+    const card = (a) => `<div class="card"><h2 class="card-title">${esc(R[a.role] || a.label)}</h2><p class="hint" style="margin:-10px 0 14px">${HINT[a.role] || ""} يدخل بجواله وكلمة المرور.</p>
+      <div class="sup-list">${a.people.map((x) => `<div class="sup-row" style="${x.active ? "" : "opacity:.55"}"><div><h4>${esc(x.name)}${x.active ? "" : " (معطّل)"}</h4><small>${esc(x.title || "")} — <bdi dir="ltr">${esc(x.phone || "بلا جوال")}</bdi>${x.hasPassword ? "" : " — بلا كلمة مرور"}</small></div>
         <span class="sup-sigs">${thumb(x.signature, "بلا توقيع")}${thumb(x.stamp, "بلا ختم")}</span>
         <button class="btn btn-line btn-sm" type="button" data-ap-edit="${esc(a.role)}|${esc(x.id)}">تعديل</button></div>`).join("") || '<p class="empty">لم يُعيَّن أحد بعد</p>'}</div>
       <div class="row-actions" style="margin-top:14px"><button class="btn btn-primary btn-sm btn-icon" type="button" data-ap-new="${esc(a.role)}">${ADM.ic.plus}إضافة</button></div></div>`;
@@ -35,8 +35,9 @@
     let sig = "", stamp = "", clearSig = false, clearStamp = false;
     ADM.modal((x ? "تعديل: " : "إضافة ") + R[role], `<div class="grid">
       ${f("apName", "الاسم الكامل", i("apName", x && x.name))}
-      <div class="grid grid-2">${f("apTitle", "الصفة", i("apTitle", x && x.title || R[role]))}${f("apPhone", "الجوال", i("apPhone", x && x.phone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx"'), "يدخل به برمز تحقق")}</div>
+      <div class="grid grid-2">${f("apTitle", "الصفة", i("apTitle", x && x.title || R[role]))}${f("apPhone", "الجوال", i("apPhone", x && x.phone, 'inputmode="tel" dir="ltr" maxlength="10" placeholder="05xxxxxxxx"'), "يدخل به مع كلمة المرور")}</div>
       <div class="grid grid-2">${f("apEmail", "البريد الإلكتروني", i("apEmail", x && x.email, 'type="email" dir="ltr"'))}${f("apNid", "رقم الهوية (اختياري)", i("apNid", x && x.nationalId, 'inputmode="numeric" dir="ltr" maxlength="10"'))}</div>
+      ${f("apPass", x && x.hasPassword ? "كلمة مرور جديدة" : "كلمة المرور", i("apPass", "", 'type="password" autocomplete="new-password" dir="ltr"'), x && x.hasPassword ? "اتركها فارغة لإبقاء الحالية." : "٨ خانات على الأقل. أعطها لصاحب الحساب، ويقدر يغيّرها من «حسابي».")}
       <div class="field"><span class="field-label">التوقيع</span><div class="img-pick"><span id="apSigBox">${thumb(x && x.signature)}</span><label class="btn btn-line btn-sm">ارفع صورة<input type="file" id="apSig" accept="image/*" hidden></label>${x && x.signature ? '<button class="btn btn-ghost btn-sm" type="button" id="apSigDel">حذف</button>' : ""}</div></div>
       <div class="field"><span class="field-label">الختم الشخصي (اختياري)</span><div class="img-pick"><span id="apStampBox">${thumb(x && x.stamp)}</span><label class="btn btn-line btn-sm">ارفع صورة<input type="file" id="apStamp" accept="image/*" hidden></label>${x && x.stamp ? '<button class="btn btn-ghost btn-sm" type="button" id="apStampDel">حذف</button>' : ""}</div><p class="hint">نشيل البياض من الصورة تلقائيا.</p></div>
       <p class="form-msg" id="apMsg" role="alert"></p></div>`,
@@ -53,7 +54,7 @@
       e.target.disabled = true;
       try {
         await call("approverSave", { role, person: { id: x ? x.id : "", name: $("#apName").value.trim(), title: $("#apTitle").value.trim(), phone: T.toEn($("#apPhone").value).replace(/\D/g, ""),
-          email: $("#apEmail").value.trim(), nationalId: T.toEn($("#apNid").value).replace(/\D/g, ""), signature: sig, stamp, clearSignature: clearSig, clearStamp } });
+          email: $("#apEmail").value.trim(), nationalId: T.toEn($("#apNid").value).replace(/\D/g, ""), password: $("#apPass").value, signature: sig, stamp, clearSignature: clearSig, clearStamp } });
         ADM.closeModal(); K.toast("حُفظ"); managers($("#setSecBody"));
       } catch (err) { $("#apMsg").textContent = err.message; e.target.disabled = false; }
     };
