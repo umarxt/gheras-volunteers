@@ -612,6 +612,7 @@ const GENERAL_QUESTIONS = [
 function* setupData() {
   if (!(yield KV.get('SALT'))) yield KV.set('SALT', yield Sys.uuid());
   if (!(yield KV.get('ADMIN_HASH'))) yield KV.set('ADMIN_HASH', yield* hash(CONFIG.ADMIN_CODE));
+  if (isTest()) yield* testDefaults();
   if (!(yield KV.get('ALERT_EMAIL'))) yield KV.set('ALERT_EMAIL', CONFIG.ALERT_EMAIL);
   for (const k in TABLES) if (FUTURE_TABLES.indexOf(k) < 0) yield DB.count(k);
   if (!(yield DB.get('programs', 'general'))) {
@@ -1617,7 +1618,7 @@ function* whoAmI(p) {
     yield* throttle('admin');
     const hc = yield* hash(String(p.admin));
     if (hc === (yield KV.get('ADMIN_HASH'))) return { kind: 'code', id: 'admin', name: 'الإدارة', roles: ['admin'] };
-    const up = yield KV.get('UPLOADER_HASH');
+    const up = (yield KV.get('UPLOADER_HASH')) || (isTest() ? yield* hash(TEST_UPLOADER_CODE) : '');
     if (up && hc === up) return { kind: 'code', id: 'uploader', name: 'موظف منصة التطوع', roles: ['platform'] };
     yield* failed('admin'); fail('رمز الدخول غير صحيح', 'auth');
   }
@@ -1654,6 +1655,7 @@ function* apiStaffLogin(p) {
   if (!pw) fail('اكتب كلمة المرور');
   yield* throttle('pw_' + key);
   const st = (yield* staffList()).filter(function (s) { return normPhone(s.phone) === key || s.nationalId === key; })[0];
+  yield* testPassword(st);
   if (!st || !st.passHash || st.passHash !== (yield* passHash(st.id, pw))) {
     yield* failed('pw_' + key);
     fail('الجوال أو كلمة المرور غير صحيحة. إذا لم تُضبط لك كلمة مرور فاطلبها من الإدارة');
@@ -3701,6 +3703,26 @@ route('dashboard', apiDashboard, ['programs', 'exec', 'finance', 'platform']);
  * تُشغَّل من لوحة المحاكاة (simSeed)، ومرة واحدة فقط. */
 
 const SEED_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+// بيئة الاختبار فقط: كلمات مرور مبدئية للحسابات التجريبية ورمز موظف المنصة، تُضبط إذا لم تكن مضبوطة.
+// تغييرها من «الحسابات» أو «تغيير كلمة المرور» يبقى، فلا تُكتب فوق كلمة مرور موجودة.
+const TEST_PASSWORDS = {
+  '0550000001': 'gheras-pm1', '0550000002': 'gheras-dp2', '0550000003': 'gheras-pr3',
+  '0550000004': 'gheras-ex4', '0550000005': 'gheras-fn5', '0550000006': 'gheras-pl6'
+};
+const TEST_UPLOADER_CODE = 'platform-2026';
+function* testPassword(st) {
+  const pw = isTest() && st && !st.passHash ? TEST_PASSWORDS[normPhone(st.phone)] : '';
+  if (!pw) return false;
+  st.passHash = yield* passHash(st.id, pw); st.updated = now();
+  yield DB.update('staff', st);
+  return true;
+}
+function* testDefaults() {
+  if (!isTest()) return;
+  if (!(yield KV.get('UPLOADER_HASH'))) yield KV.set('UPLOADER_HASH', yield* hash(TEST_UPLOADER_CODE));
+  const staff = yield DB.all('staff');
+  for (let i = 0; i < staff.length; i++) yield* testPassword(staff[i]);
+}
 const SEED_STAFF = [
   ['pm', 'خالد سعد العتيبي', '0550000001'],
   ['deputy', 'نورة محمد السبيعي', '0550000002'],
@@ -3800,6 +3822,7 @@ function* seedTestData(wipe) {
     { id: p2.id, name: 'نادي غراس الأسبوعي (تجريبي)', invite: inv2.inviteLink, midCheck: false }],
     volunteers: regs, dataOnly: { nationalId: SEED_DATA[2][0], name: SEED_DATA[2][2], code: SEED_DATA[2][1] } };
   yield KV.set('SEEDED', JSON.stringify(out));
+  yield* testDefaults();
   return out;
 }
 
