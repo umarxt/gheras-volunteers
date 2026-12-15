@@ -172,7 +172,7 @@
     const noBirth = d.rows.filter((r) => !r.birthDate).length;
     A.modal("مراجعة ورقة Data قبل الحفظ", `<div class="stat-row">
         <div class="stat" style="cursor:default;--c:var(--st-approved)"><b>${toAr(d.rows.length - bad.length)}</b><span>صف صالح</span></div>
-        <div class="stat" style="cursor:default;--c:var(--st-rejected)"><b>${toAr(bad.length)}</b><span>صف يُتجاوز</span></div>
+        <div class="stat" style="cursor:default;--c:var(--danger)"><b>${toAr(bad.length)}</b><span>صف يُتجاوز</span></div>
         <div class="stat" style="cursor:default;--c:var(--st-changes)"><b>${toAr(noIban.length)}</b><span>آيبان غير صحيح</span></div></div>
       <p class="hint">الورقة: «${esc(d.sheet)}». الأعمدة المقروءة: ${toAr(d.cols.length)} من ${toAr(DATA_COLS.length)}.${noBirth ? ` ${toAr(noBirth)} بلا تاريخ ميلاد مفهوم.` : ""}</p>
       ${bad.length ? `<ul class="hint" style="max-height:180px;overflow:auto">${bad.slice(0, 40).map((r) => `<li>صف ${toAr(r.row)} — ${esc(r.name || "")}: ${!r.code ? "بلا كود" : "رقم الهوية غير صحيح"}</li>`).join("")}</ul>` : ""}`,

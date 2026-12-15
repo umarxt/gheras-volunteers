@@ -1,0 +1,19 @@
+# نسخة الاختبار gheras-test: قاعدة مستقلة وبيئة test (تقديم الوقت، والرسائل تظهر على الشاشة بدل إرسالها)
+# النشر: npx wrangler deploy -c wrangler.test.toml
+name = "gheras-test"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "node tools/build-assets.mjs"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gheras-test"
+database_id = "16b77c40-63a6-4dc0-890f-bdc74606968b"
+
+[vars]
+ENV = "test"
+
+[triggers]
+crons = ["*/5 * * * *"]

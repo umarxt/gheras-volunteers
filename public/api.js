@@ -1,20 +1,10 @@
-/* تطوع غراس — الاتصال بالخادم (Google Apps Script) وأدوات مشتركة بين واجهة المتطوع ولوحة الإدارة.
-   إذا كان APPS_SCRIPT_URL فارغا في config.js يعمل الموقع في وضع التجربة (Mock) داخل المتصفح. */
+/* تطوع غراس — الاتصال بالخادم (/api في نفس الـ Worker) وأدوات مشتركة بين واجهة المتطوع ولوحة الإدارة. */
 (function () {
   "use strict";
   const C = window.TG_CONFIG || {};
-  // عنوان الخادم: تجربة محلية ← /api، ونطاق الاختبار ← TEST_API_URL، وغير ذلك ← API_URL أو APPS_SCRIPT_URL
-  // (بعد النقل إلى Cloudflare يصير API_URL = "/api" في الإنتاج والاختبار)
-  const API = (function () {
-    const host = location.hostname, q = location.search;
-    if (/[?&]mock\b/.test(q)) return "";
-    if (/^(localhost|127\.|0\.0\.0\.0)/.test(host) && !C.FORCE_REMOTE) return "/api";
-    if ((C.TEST_HOSTS || []).some((x) => x && host.indexOf(x) >= 0)) return C.TEST_API_URL || "";
-    return C.API_URL || C.APPS_SCRIPT_URL || "";
-  })();
-  const LIVE = !!API;
+  const API = "/api";
 
-  // ——— ثوابت مشتركة (يطابقها Code.gs) ———
+  // ——— ثوابت مشتركة (يطابقها worker/worker.js) ———
   const STATUS = {
     EMPLOYER: "بانتظار توقيع صاحب العمل",
     GUARDIAN: "بانتظار توقيع ولي الأمر",
@@ -144,7 +134,7 @@
   const programTime = (pr) => (pr.timeFrom && pr.timeTo ? `من ${fmtTime(pr.timeFrom)} إلى ${fmtTime(pr.timeTo)}` : "");
   const phKey = (k) => String(k || "").trim().replace(/\s+/g, "_");
 
-  // جدول القيم التي توضع في الميثاق — نفس منطق Code.gs
+  // جدول القيم التي توضع في الميثاق — نفس منطق worker/worker.js
   function placeholderMap(person, program, reg, appr) {
     person = person || {}; program = program || {}; reg = reg || {};
     const m = {};
@@ -353,7 +343,6 @@
   // ——— الاتصال ———
   async function call(action, data) {
     data = data || {};
-    if (!LIVE) { await new Promise((r) => setTimeout(r, 350)); return Mock.handle(action, JSON.parse(JSON.stringify(data))); }
     let res;
     try {
       res = await fetch(API, { method: "POST", body: JSON.stringify(Object.assign({ action }, data)) });
@@ -364,281 +353,6 @@
     return j;
   }
 
-  // ===================== وضع التجربة (بلا خادم) =====================
-  const Mock = (function () {
-    const KEY = "tg-mock-db";
-    const sampleCharter = [
-      "ميثاق التطوع — {البرنامج}",
-      "",
-      "أنا المتطوع/ـة: {الاسم}، {الجنسية}، رقم الهوية أو الإقامة: {رقم_الهوية}، جوال: {الجوال}، أتطوع في {البرنامج} لدى جمعية غراس لتنمية الطفل، وألتزم بما يلي:",
-      "١. الحضور في الأيام المحددة ({الأيام}) {الوقت}، بمجموع {الساعات} ساعة تطوعية.",
-      "٢. المحافظة على سلامة الأطفال وخصوصيتهم، وعدم تصويرهم أو نشر بياناتهم.",
-      "٣. الالتزام بتوجيهات مشرف البرنامج وأنظمة الجمعية وقيمها.",
-      "٤. إبلاغ المشرف قبل وقت كاف عند تعذر الحضور.",
-      "",
-      "مكان التنفيذ: {المكان} — من {تاريخ_البداية} إلى {تاريخ_النهاية}",
-      "رقم التسجيل: {رقم_التسجيل} — التاريخ: {التاريخ}",
-      "",
-      "توقيع المتطوع: {توقيع_المتطوع}",
-      "اعتماد الجمعية: {اسم_المشرف} — {صفة_المشرف} — {تاريخ_الاعتماد} {الختم} {توقيع_المشرف}"
-    ].join("\n");
-    const generalQuestions = [
-      { id: "q_interests", label: "مجالات الاهتمام", type: "multi", required: true, options: ["تعليمي", "تربوي", "إعلامي وتصميم", "تقني", "تنظيم فعاليات", "إداري", "ميداني"] },
-      { id: "q_skills", label: "المهارات", type: "long", required: false, options: [] },
-      { id: "q_prev", label: "هل لديك خبرات تطوعية سابقة؟", type: "yesno", required: true, options: [] },
-      { id: "q_prevd", label: "تفاصيل الخبرات السابقة", type: "long", required: false, options: [] },
-      { id: "q_days", label: "الأيام المتاحة", type: "multi", required: true, options: DAYS.slice() },
-      { id: "q_period", label: "الفترة المتاحة", type: "multi", required: true, options: ["صباحية", "مسائية"] },
-      { id: "q_hours", label: "عدد الساعات المتاحة في يوم التطوع", type: "number", required: true, options: [] },
-      { id: "q_mode", label: "نوع التطوع المفضل", type: "multi", required: true, options: ["حضوري", "عن بعد"] },
-      { id: "q_add", label: "ماذا تستطيع أن تضيف للجمعية؟", type: "long", required: false, options: [] }
-    ];
-    function seed() {
-      return {
-        adminCode: "1234", uploaderCode: "5678",
-        settings: { alertEmail: "prog@gheras.sa", stamp: "" },
-        supervisors: [{ id: "s1", name: "مشرف تجريبي", title: "مشرف البرامج", code: "1234", signature: "" }],
-        programs: [
-          { id: "general", kind: "general", state: "مفتوح", order: 0, name: "التطوع العام", desc: "انضم إلى فريق متطوعي غراس، ونرشحك للفرص المناسبة لاهتماماتك ووقتك.", image: "", location: "الرياض", startDate: "", endDate: "", days: [], timeFrom: "", timeTo: "", hours: "", seats: "", gender: "الكل", employerSig: true, extras: [], questions: generalQuestions, templateName: "قالب تجريبي", charterText: sampleCharter },
-          { id: "p1", kind: "program", state: "مفتوح", order: 1, name: "برنامج بيان", desc: "برنامج قرائي للأطفال من ٨ إلى ١٢ سنة، يحتاج متطوعين لإدارة حلقات القراءة.", image: "", location: "مقر الجمعية — السويدي الغربي", startDate: "2026-12-06", endDate: "2027-01-28", days: ["الأحد", "الثلاثاء"], timeFrom: "16:00", timeTo: "19:00", hours: "48", seats: "20", gender: "الكل", employerSig: true, extras: [{ k: "المهام", v: "إدارة حلقة قراءة لمجموعة من ٨ أطفال" }, { k: "الزي", v: "رسمي محتشم" }], questions: [{ id: "q1", label: "هل سبق لك العمل مع الأطفال؟", type: "yesno", required: true, options: [] }, { id: "q2", label: "الفئة العمرية المفضلة", type: "choice", required: true, options: ["٨–٩ سنوات", "١٠–١٢ سنة"] }, { id: "q3", label: "السيرة الذاتية", type: "file", required: false, options: [] }], templateName: "قالب تجريبي", charterText: sampleCharter },
-          { id: "p2", kind: "program", state: "مفتوح", order: 2, name: "نادي غراس", desc: "أنشطة صيفية رياضية وثقافية للأطفال.", image: "", location: "الرياض", startDate: "2027-06-20", endDate: "2027-07-30", days: ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء"], timeFrom: "08:00", timeTo: "12:00", hours: "96", seats: "12", gender: "رجال", employerSig: false, extras: [], questions: [{ id: "q1", label: "المهارة الرياضية أو الثقافية التي تجيدها", type: "text", required: true, options: [] }], templateName: "قالب تجريبي", charterText: sampleCharter }
-        ],
-        volunteers: { "1010101010": { name: "عبدالله محمد صالح العتيبي", nationalId: "1010101010", nationality: "سعودي", nationalityName: "", gender: "ذكر", birthDate: "1976-09-08", phone: "0501112233", email: "abdullah@example.com", city: "الرياض", district: "السويدي", qualification: "بكالوريوس", major: "إدارة أعمال", employer: "", jobTitle: "", source: "ملف" } },
-        regs: []
-      };
-    }
-    const load = () => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.programs) return d; } catch (e) {} const d = seed(); save(d); return d; };
-    const save = (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { throw new Error("امتلأت ذاكرة المتصفح في وضع التجربة"); } };
-    const fail = (m) => { throw new Error(m); };
-    const uid = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
-    const pub = (d, p) => {
-      const used = d.regs.filter((r) => r.programId === p.id && r.status !== STATUS.REJECTED).length;
-      const o = Object.assign({}, p); o.seatsLeft = p.seats ? Math.max(0, Number(p.seats) - used) : null; o.used = used;
-      return o;
-    };
-    const roleOf = (d, code) => (String(code) === String(d.adminCode) ? "admin" : d.uploaderCode && String(code) === String(d.uploaderCode) ? "uploader" : "");
-    const admin = (d, x) => { if (roleOf(d, x.admin) !== "admin") fail("رمز الدخول غير صحيح"); };
-    const byToken = (d, t) => d.regs.find((r) => r.token === t) || fail("الرابط غير صحيح أو منتهي");
-    const byId = (d, id) => d.regs.find((r) => r.regId === id) || fail("التسجيل غير موجود");
-    const progOf = (d, id) => d.programs.find((p) => p.id === id) || {};
-    const light = (r) => ({ regId: r.regId, created: r.created, status: r.status, programId: r.programId, programName: r.programName, name: r.person.name, nationalId: r.person.nationalId, phone: r.person.phone, nationality: nationalityText(r.person), saudi: isSaudi(r.person), employerRequired: r.employerRequired, hasEmployer: !!r.employerFile, updated: r.updated });
 
-    // توليد وثيقة PDF تقريبية من نص الميثاق (للتجربة فقط؛ الحقيقية تولد من قالب Word في Google Docs)
-    async function renderPdf(d, r, appr) {
-      const prog = progOf(d, r.programId);
-      const text = fillText(prog.charterText || sampleCharter, placeholderMap(r.person, prog, r, appr));
-      const { PDFDocument } = await loadPdfLib();
-      const pdf = await PDFDocument.create();
-      const W = 1240, H = 1754, M = 110;
-      const logo = await loadImage("assets/logo.png").catch(() => null);
-      const lines = text.split("\n");
-      let c, x, y;
-      const newPage = async () => {
-        if (c) { const png = await pdf.embedPng(c.toDataURL("image/png")); pdf.addPage([595.28, 841.89]).drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 }); }
-        c = document.createElement("canvas"); c.width = W; c.height = H; x = c.getContext("2d");
-        x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.direction = "rtl"; x.textAlign = "right"; x.fillStyle = "#14213A";
-        if (logo) x.drawImage(logo, M, 70, 190, 190 * logo.naturalHeight / logo.naturalWidth);
-        y = 320;
-      };
-      await newPage();
-      for (let i = 0; i < lines.length; i++) {
-        const t = lines[i].trim();
-        const big = i === 0;
-        x.font = `${big ? 46 : 30}px Gheras, Tahoma, sans-serif`;
-        if (!t) { y += 22; continue; }
-        const words = t.split(/\s+/); let line = "";
-        for (const w of words) {
-          const test = line ? line + " " + w : w;
-          if (x.measureText(test).width > W - 2 * M && line) { x.fillText(line, W - M, y); y += big ? 66 : 52; line = w; if (y > H - 420) await newPage(); }
-          else line = test;
-        }
-        x.fillText(line, W - M, y); y += big ? 90 : 52;
-        if (y > H - 420) await newPage();
-      }
-      // خانات التوقيع
-      y = Math.max(y + 30, H - 400);
-      const boxes = [["المتطوع", r.signature ? [r.signature] : []], ["صاحب العمل", r.employerSig ? [r.employerSig] : []], ["الجمعية", appr ? [d.settings.stamp, appr.signature].filter(Boolean) : []]];
-      const shown = r.employerRequired ? boxes : [boxes[0], boxes[2]];
-      const bw = (W - 2 * M - (shown.length - 1) * 30) / shown.length;
-      for (let i = 0; i < shown.length; i++) {
-        const bx = W - M - (i + 1) * bw - i * 30;
-        x.strokeStyle = "#D5DCE7"; x.lineWidth = 2; x.strokeRect(bx, y, bw, 250);
-        x.font = "28px Gheras, Tahoma, sans-serif"; x.fillStyle = "#1C437D"; x.fillText(shown[i][0], bx + bw - 20, y + 44);
-        for (const src of shown[i][1]) { const im = await loadImage(src).catch(() => null); if (im) { const s = Math.min((bw - 60) / im.naturalWidth, 170 / im.naturalHeight); x.drawImage(im, bx + (bw - im.naturalWidth * s) / 2, y + 66, im.naturalWidth * s, im.naturalHeight * s); } }
-      }
-      const png = await pdf.embedPng(c.toDataURL("image/png"));
-      pdf.addPage([595.28, 841.89]).drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 });
-      return dataToB64(await pdf.saveAsBase64({ dataUri: true }));
-    }
-
-    async function handle(action, x) {
-      const d = load();
-      const now = new Date().toISOString();
-      switch (action) {
-        case "config":
-          return { ok: true, programs: d.programs.filter((p) => p.state === "مفتوح").sort((a, b) => a.order - b.order).map((p) => pub(d, p)) };
-        case "lookupStart": {
-          const v = d.volunteers[toEn(x.nationalId)];
-          if (!v) return { ok: true, found: false };
-          return { ok: true, found: true, person: v, vtoken: "demo-" + uid() };
-        }
-        case "lookupVerify": {
-          const v = d.volunteers[toEn(x.nationalId)];
-          if (!v) fail("لم نجد بيانات بهذا الرقم");
-          if (x.code != null ? String(x.code) !== "1234" : toEn(x.phone) !== toEn(v.phone)) fail(x.code != null ? "الرمز غير صحيح" : "الجوال لا يطابق المسجل");
-          return { ok: true, person: v, vtoken: "demo-" + uid() };
-        }
-        case "submit": {
-          const p = progOf(d, x.programId); if (!p.id || p.state !== "مفتوح") fail("التسجيل في هذا البرنامج مغلق");
-          const pp = pub(d, p); if (pp.seatsLeft === 0) fail("اكتملت المقاعد في هذا البرنامج");
-          if (d.regs.some((r) => r.programId === p.id && r.person.nationalId === x.person.nationalId && r.status !== STATUS.REJECTED)) fail("سبق لك التسجيل في هذا البرنامج. افتح رابط المتابعة الذي وصلك بالبريد");
-          const emp = !!p.employerSig && !isSaudi(x.person);
-          if (emp && !/^05\d{8}$/.test(x.employerPhone || "")) fail("اكتب جوال صاحب العمل");
-          const r = { regId: "GV-" + (1001 + d.regs.length), token: uid(), created: now, updated: now, programId: p.id, programName: p.name, person: x.person, answers: x.answers || {}, files: x.files || {}, signature: x.signature, employerRequired: emp, employerPhone: emp ? x.employerPhone : "", employerToken: emp ? uid() : "", employerSig: "", employerSignedAt: "", status: emp ? STATUS.EMPLOYER : STATUS.PENDING, note: "", reason: "", approvedBy: "", approvedAt: "", final: "" };
-          if (emp) console.info("وضع التجربة: رابط توقيع صاحب العمل", location.origin + location.pathname + "#e=" + r.employerToken);
-          d.regs.push(r); d.volunteers[x.person.nationalId] = Object.assign({}, d.volunteers[x.person.nationalId] || {}, x.person); save(d);
-          return { ok: true, regId: r.regId, token: r.token, status: r.status, waSent: emp, demoLink: emp ? "#e=" + r.employerToken : "" };
-        }
-        case "employerView": {
-          const r = d.regs.find((q) => q.employerToken && q.employerToken === x.etoken) || fail("الرابط غير صحيح أو منتهي");
-          const p = progOf(d, r.programId);
-          return { ok: true, signed: !!r.employerSig, volunteer: r.person.name, person: r.person, program: pub(d, p), regId: r.regId };
-        }
-        case "employerSign": {
-          const r = d.regs.find((q) => q.employerToken && q.employerToken === x.etoken) || fail("الرابط غير صحيح أو منتهي");
-          if (r.employerSig) fail("سبق التوقيع على هذا الميثاق");
-          if (!x.signature) fail("التوقيع مطلوب");
-          r.employerSig = x.signature; r.employerSignedAt = now; if (r.status === STATUS.EMPLOYER) r.status = STATUS.PENDING; r.updated = now; save(d);
-          return { ok: true };
-        }
-        case "resendEmployer": {
-          const r = byToken(d, x.token);
-          if (r.status !== STATUS.EMPLOYER) fail("لا يمكن الإرسال في هذه المرحلة");
-          if (x.phone) { if (!/^05\d{8}$/.test(x.phone)) fail("رقم الجوال غير صحيح"); r.employerPhone = x.phone; }
-          r.employerToken = r.employerToken || uid(); save(d);
-          console.info("وضع التجربة: رابط توقيع صاحب العمل", location.origin + location.pathname + "#e=" + r.employerToken);
-          return { ok: true, waSent: true, employerPhone: maskPhone(r.employerPhone), demoLink: "#e=" + r.employerToken };
-        }
-        case "status": {
-          const r = byToken(d, x.token), p = progOf(d, r.programId);
-          return { ok: true, reg: { regId: r.regId, created: r.created, status: r.status, programName: r.programName, programId: r.programId, employerRequired: r.employerRequired, hasEmployer: !!(r.employerSig || r.employerFile), employerPhone: maskPhone(r.employerPhone), employerPhoneFull: r.status === STATUS.CHANGES ? r.employerPhone : "", employerSignedAt: r.employerSignedAt, note: r.note, reason: r.reason, approvedAt: r.approvedAt, person: r.person, answers: r.answers }, program: pub(d, p) };
-        }
-        case "doc": {
-          const r = byToken(d, x.token);
-          if (x.which === "final") { if (!r.final) fail("الوثيقة غير جاهزة"); return { ok: true, b64: r.final, mime: "application/pdf", name: `ميثاق التطوع - ${r.regId}.pdf` }; }
-          return { ok: true, b64: await renderPdf(d, r, null), mime: "application/pdf", name: `ميثاق التطوع - ${r.regId} - للتوقيع.pdf` };
-        }
-        case "uploadEmployer": {
-          const r = byToken(d, x.token);
-          if (![STATUS.EMPLOYER, STATUS.CHANGES].includes(r.status)) fail("لا يمكن الرفع في هذه المرحلة");
-          r.employerFile = x.file; if (r.status === STATUS.EMPLOYER) r.status = STATUS.PENDING; r.updated = now; save(d);
-          return { ok: true, status: r.status };
-        }
-        case "resubmit": {
-          const r = byToken(d, x.token);
-          if (r.status !== STATUS.CHANGES) fail("لا يمكن التعديل في هذه المرحلة");
-          r.person = x.person; r.answers = x.answers || r.answers; Object.assign(r.files, x.files || {});
-          if (x.signature) r.signature = x.signature;
-          if (x.employerFile) r.employerFile = x.employerFile;
-          r.employerRequired = !!progOf(d, r.programId).employerSig && !isSaudi(r.person);
-          if (r.employerRequired && !r.employerSig) { if (!/^05\d{8}$/.test(x.employerPhone || r.employerPhone || "")) fail("اكتب جوال صاحب العمل"); r.employerPhone = x.employerPhone || r.employerPhone; r.employerToken = r.employerToken || uid(); }
-          r.status = r.employerRequired && !r.employerSig && !r.employerFile ? STATUS.EMPLOYER : STATUS.PENDING; r.note = ""; r.updated = now;
-          d.volunteers[r.person.nationalId] = r.person; save(d);
-          return { ok: true, status: r.status };
-        }
-        case "resendLinks": return { ok: true };
-        // ——— الإدارة ———
-        case "adminLogin": { const role = roleOf(d, x.admin); if (!role) fail("رمز الدخول غير صحيح"); return { ok: true, role }; }
-        case "platformLoad": {
-          if (!roleOf(d, x.admin)) fail("رمز الدخول غير صحيح");
-          return { ok: true, programs: d.programs.filter((p) => p.kind !== "general").map((p) => pub(d, p)),
-            regs: d.regs.filter((r) => r.status === STATUS.APPROVED).map((r) => ({ regId: r.regId, programId: r.programId, approvedAt: r.approvedAt, person: Object.assign({}, d.volunteers[r.person.nationalId] || {}, r.person) })) };
-        }
-        case "adminLoad":
-          admin(d, x);
-          return { ok: true, programs: d.programs.map((p) => pub(d, p)), supervisors: d.supervisors.map((s) => ({ id: s.id, name: s.name, title: s.title, hasSignature: !!s.signature })), settings: { alertEmail: d.settings.alertEmail, stamp: d.settings.stamp, hasUploader: !!d.uploaderCode, wa: d.settings.wa || {} }, regs: d.regs.map(light).reverse() };
-        case "regDetail": {
-          admin(d, x); const r = byId(d, x.regId);
-          return { ok: true, reg: Object.assign(light(r), { person: r.person, answers: r.answers, files: Object.keys(r.files || {}).map((k) => ({ key: k, name: r.files[k].name })), note: r.note, reason: r.reason, approvedBy: r.approvedBy, approvedAt: r.approvedAt, hasFinal: !!r.final, signature: r.signature, employerPhone: r.employerPhone, employerSigned: !!r.employerSig, employerSignedAt: r.employerSignedAt, employerLink: r.employerToken && !r.employerSig ? location.origin + location.pathname.replace(/admin\.html$/, "index.html") + "#e=" + r.employerToken : "" }), program: pub(d, progOf(d, r.programId)) };
-        }
-        case "adminFile": {
-          admin(d, x); const r = byId(d, x.regId);
-          if (x.kind === "final") return { ok: true, b64: r.final, mime: "application/pdf", name: `${r.regId}.pdf` };
-          if (x.kind === "draft") return { ok: true, b64: await renderPdf(d, r, null), mime: "application/pdf", name: `${r.regId}-مسودة.pdf` };
-          if (x.kind === "employer") return { ok: true, b64: r.employerFile.b64, mime: r.employerFile.mime, name: r.employerFile.name };
-          const f = r.files[x.kind]; if (!f) fail("الملف غير موجود"); return { ok: true, b64: f.b64, mime: f.mime, name: f.name };
-        }
-        case "checkSupervisor": {
-          admin(d, x); const s = d.supervisors.find((s) => s.id === x.supervisorId);
-          if (!s || String(s.code) !== String(x.code)) fail("رمز الاعتماد غير صحيح");
-          if (!s.signature) fail("لم يرفع توقيع هذا المشرف بعد، ارفعه من صفحة المشرفين");
-          if (!d.settings.stamp) fail("لم يرفع ختم الجمعية بعد، ارفعه من الإعدادات");
-          return { ok: true, name: s.name, title: s.title, signature: s.signature, stamp: d.settings.stamp };
-        }
-        case "approve": {
-          admin(d, x); const r = byId(d, x.regId); const s = d.supervisors.find((s) => s.id === x.supervisorId);
-          if (!s || String(s.code) !== String(x.code)) fail("رمز الاعتماد غير صحيح");
-          if (r.status !== STATUS.PENDING) fail("هذا التسجيل ليس بانتظار الاعتماد");
-          const appr = { name: s.name, title: s.title, signature: s.signature, date: now };
-          if (r.employerRequired && !r.employerSig && !r.employerFile) fail("لم يوقّع صاحب العمل بعد");
-          if (r.employerFile && !x.merged) return { ok: true, needMerge: true, charter: await renderPdf(d, r, appr), employer: r.employerFile };
-          r.final = x.merged || await renderPdf(d, r, appr);
-          r.status = STATUS.APPROVED; r.approvedBy = s.name; r.approvedAt = now; r.updated = now; save(d);
-          return { ok: true, status: r.status };
-        }
-        case "requestChanges": { admin(d, x); const r = byId(d, x.regId); r.status = STATUS.CHANGES; r.note = x.note; r.updated = now; save(d); return { ok: true }; }
-        case "reject": { admin(d, x); const r = byId(d, x.regId); r.status = STATUS.REJECTED; r.reason = x.reason; r.updated = now; save(d); return { ok: true }; }
-        case "saveProgram": {
-          admin(d, x); const p = x.program;
-          if (x.template) { p.templateName = x.template.name; p.charterText = p.charterText || sampleCharter; }
-          if (!p.id) { p.id = "p" + uid().slice(0, 6); p.order = d.programs.length; p.kind = "program"; d.programs.push(p); }
-          else { const i = d.programs.findIndex((q) => q.id === p.id); d.programs[i] = Object.assign(d.programs[i], p); }
-          save(d); return { ok: true, id: p.id };
-        }
-        case "previewTemplate": {
-          admin(d, x); const p = progOf(d, x.programId);
-          const fake = { regId: "GV-0000", created: now, programId: p.id, signature: "", employerRequired: !!p.employerSig, person: { name: "اسم المتطوع التجريبي", nationalId: "2000000000", nationality: "غير سعودي", nationalityName: "مصري", gender: "ذكر", phone: "0500000000", email: "test@example.com", city: "الرياض" } };
-          return { ok: true, b64: await renderPdf(d, fake, { name: "اسم المشرف", title: "صفة المشرف", signature: "", date: now }), mime: "application/pdf", name: "معاينة القالب.pdf" };
-        }
-        case "saveSupervisor": {
-          admin(d, x); const s = x.supervisor;
-          let o = d.supervisors.find((q) => q.id === s.id);
-          if (!o) { if (!s.code) fail("اكتب رمز الاعتماد"); o = { id: "s" + uid().slice(0, 6) }; d.supervisors.push(o); }
-          o.name = s.name; o.title = s.title; if (s.code) o.code = s.code; if (s.signature) o.signature = s.signature;
-          save(d); return { ok: true };
-        }
-        case "removeSupervisor": { admin(d, x); d.supervisors = d.supervisors.filter((s) => s.id !== x.id); save(d); return { ok: true }; }
-        case "saveSettings": {
-          admin(d, x);
-          if (x.alertEmail != null) d.settings.alertEmail = x.alertEmail;
-          if (x.stamp) d.settings.stamp = x.stamp;
-          if (x.newAdminCode) d.adminCode = x.newAdminCode;
-          if (x.uploaderCode) d.uploaderCode = x.uploaderCode;
-          if (x.wa) d.settings.wa = Object.assign({}, d.settings.wa || {}, x.wa, { apiKey: x.wa.apiKey ? "•••" : (d.settings.wa || {}).apiKey });
-          save(d); return { ok: true };
-        }
-        case "adminVolunteers": {
-          admin(d, x);
-          const vols = Object.values(d.volunteers);
-          const regs = d.regs.map((r) => { const p = progOf(d, r.programId); return { regId: r.regId, nationalId: r.person.nationalId, programName: r.programName, status: r.status, hours: p.hours || "", startDate: p.startDate || "", endDate: p.endDate || "", created: r.created, approvedAt: r.approvedAt, person: r.person }; });
-          return { ok: true, volunteers: vols, regs };
-        }
-        case "deleteVolunteer": { admin(d, x); if (!d.volunteers[x.nationalId]) fail("المتطوع غير موجود"); delete d.volunteers[x.nationalId]; save(d); return { ok: true }; }
-        case "importVolunteers": {
-          admin(d, x);
-          let added = 0, updated = 0;
-          (x.rows || []).forEach((p) => {
-            const old = d.volunteers[p.nationalId];
-            if (old) { Object.keys(p).forEach((k) => { if (p[k]) old[k] = p[k]; }); updated++; }
-            else { d.volunteers[p.nationalId] = Object.assign({ source: "ملف" }, p); added++; }
-          });
-          save(d); return { ok: true, added, updated };
-        }
-        default: fail("عملية غير معروفة");
-      }
-    }
-    return { handle, reset: () => localStorage.removeItem(KEY) };
-  })();
-
-  window.TG = { API, NATIONALITIES, FIELDS, PLATFORM_OPTS, LIMITS, splitPeriods, ageParts, arCount, ageSentence, W_AM, W_HOUR, maskEmail, maskPhone, loadXlsx, IMPORT_COLUMNS, normalizeImported, isoDate, LIVE, STATUS, DAYS, PERSON_FIELDS, IMAGE_KEYS, PLACEHOLDERS, call, toAr, toEn, esc, fmtDate, fmtTime, programTime, nationalityText, isSaudi, placeholderMap, COST_BASIS_TEXT, fillText, phKey, readAsDataURL, compressImage, transparentPng, packFile, b64ToBlob, dataToB64, loadPdfLib, mergePdf, Mock };
+  window.TG = { API, NATIONALITIES, FIELDS, PLATFORM_OPTS, LIMITS, splitPeriods, ageParts, arCount, ageSentence, W_AM, W_HOUR, maskEmail, maskPhone, loadXlsx, IMPORT_COLUMNS, normalizeImported, isoDate, STATUS, DAYS, PERSON_FIELDS, IMAGE_KEYS, PLACEHOLDERS, call, toAr, toEn, esc, fmtDate, fmtTime, programTime, nationalityText, isSaudi, placeholderMap, COST_BASIS_TEXT, fillText, phKey, readAsDataURL, compressImage, transparentPng, packFile, b64ToBlob, dataToB64, loadPdfLib, mergePdf };
 })();

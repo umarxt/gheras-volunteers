@@ -1,34 +1,15 @@
 import { renderCharter } from './pdf.js';
 // ———— core/00-runtime.js ————
-/* تطوع غراس — النواة المشتركة بين الاستضافات (Apps Script الآن، وCloudflare بعد النقل).
+/* تطوع غراس — منطق الخادم (Cloudflare Worker + D1).
  *
- * كل منطق الخادم مكتوب هنا مرة واحدة. الوصول إلى قاعدة البيانات والملفات والبريد والواتساب والذاكرة المؤقتة
- * والقفل وتوليد الميثاق يتم عبر «تأثيرات» (effects): الدالة المولِّدة تكتب  const r = yield DB.get('regs', id)
- * والمحوّل (adapter) الخاص بكل استضافة ينفّذ التأثير:
- *   - Apps Script: تنفيذ متزامن على Sheets وDrive وMailApp      (server/adapters/gas.js)
- *   - Cloudflare:  تنفيذ غير متزامن على D1 وR2 وGmail API        (server/adapters/cf.js)
- *   - الذاكرة:     للتجربة المحلية والاختبارات                   (server/adapters/memory.js)
- * فلا يتغير عند النقل إلا ملف المحوّل.
- *
- * الملفات تُدمج بترتيب أسمائها في ملف واحد (server/build.mjs)، فلا توجد import/export هنا.
- * القيود: لا تستخدم ?. ولا ?? (توافق Apps Script)، ولا تستدعِ واجهات المنصة مباشرة.
+ * الوصول إلى قاعدة البيانات والملفات والبريد والواتساب والذاكرة المؤقتة وتوليد الميثاق يتم عبر «تأثيرات» (effects):
+ * الدالة المولِّدة تكتب  const r = yield DB.get('regs', id)  ومحوّل Cloudflare في آخر الملف (cfExec) ينفّذها على D1.
  */
 
 // ===================== مشغّل التأثيرات =====================
 function fx(op) { return { fx: op, a: Array.prototype.slice.call(arguments, 1) }; }
 function isGen(v) { return v && typeof v.next === 'function' && typeof v.throw === 'function'; }
 
-// تنفيذ متزامن (Apps Script والاختبارات)
-function runSync(it, exec) {
-  let input, err, threw = false;
-  for (;;) {
-    const step = threw ? it.throw(err) : it.next(input);
-    threw = false;
-    if (step.done) return step.value;
-    try { input = exec(step.value); } catch (e) { err = e; threw = true; }
-  }
-}
-// تنفيذ غير متزامن (Cloudflare)
 async function runAsync(it, exec) {
   let input, err, threw = false;
   for (;;) {
@@ -57,8 +38,7 @@ const DB = {
 const Files = {
   put: function (folder, name, mime, b64, sub) { return fx('file.put', folder, name, mime, b64, sub || ''); },
   get: function (id) { return fx('file.get', id); },          // { b64, mime, name } أو null
-  del: function (id) { return fx('file.del', id); },
-  url: function (id) { return fx('file.url', id); }           // رابط للإدارة (Drive) أو ''
+  del: function (id) { return fx('file.del', id); }
 };
 // إعدادات وقيم صغيرة (خصائص السكربت الآن، وجدول kv في D1)
 const KV = {
@@ -84,16 +64,11 @@ const Mail = {
   send: function (m) { return fx('mail.send', m); },
   ready: function () { return fx('mail.ready'); } // هل البريد مربوط في هذه النسخة؟
 };
-// الميثاق والقوالب (Google Docs الآن وبعد النقل عبر Google API)
+// الميثاق: توليد PDF (worker/pdf.js)، والنص المدمج الافتراضي
 const Docs = {
   render: function (job) { return fx('docs.render', job); },        // → { b64, mime }
-  importWord: function (file, name) { return fx('docs.import', file, name); }, // → templateId
-  check: function (id) { return fx('docs.check', id); },            // → { name } أو خطأ
-  text: function (id) { return fx('docs.text', id); },
-  defaultTemplate: function () { return fx('docs.default'); }
+  builtinText: function () { return fx('docs.builtin'); }
 };
-// نسخة ورقة البرنامج في الشيت (Apps Script فقط، وفي Cloudflare لا تفعل شيئا)
-const Mirror = { program: function (r, prog) { return fx('mirror.program', r, prog); } };
 const Sys = {
   log: function (m) { return fx('sys.log', m); },
   env: function () { return fx('sys.env'); },               // 'prod' | 'test' | 'dev'
@@ -210,8 +185,8 @@ function ageOn(birth, date) {
 
 // ———— core/02-schema.js ————
 /* مخطط البيانات: مصدر واحد للجداول.
- * - في Apps Script: كل جدول ورقة في الشيت باسم name، والعمود الأول عنوانه label.
- * - في D1: جدول باسم key وأعمدة نصية بأسماء المفاتيح (server/adapters/cf.js يولّد CREATE TABLE منه).
+ * - في D1: جدول باسم key وأعمدة نصية بأسماء المفاتيح (cfSchema في آخر الملف تنشئ الناقص منها تلقائيا).
+ * - name وlabel أسماء عربية للتوثيق والتصدير.
  * كل القيم نصوص (كما في المرحلة الأولى)، والنواة تحوّلها عند القراءة.
  * لا تغيّر ترتيب الأعمدة القائمة ولا تحذف منها: أضف الجديد في آخر القائمة فقط. */
 
@@ -488,8 +463,7 @@ function* audit(who, action, ref, detail) {
 
 // ———— core/04-messages.js ————
 /* الرسائل: واتساب عبر Kapso، والبريد بديلا إلى أن تعتمد Meta النماذج.
- * نصوص النماذج هنا، ومنها يُولَّد ملف docs/WHATSAPP_TEMPLATES.md (node server/build.mjs --templates).
- * في بيئة الاختبار لا يرسل شيء فعليا (إلا إذا فُعّل testRealSend): تُحفظ الرسالة في ورقة «الرسائل» بحالة محاكاة. */
+ * في بيئة الاختبار لا يرسل شيء فعليا (إلا إذا فُعّل testRealSend): تُحفظ الرسالة في جدول الرسائل (outbox) بحالة محاكاة. */
 
 const MSG = {
   employer_signature: { cat: 'UTILITY', vars: ['اسم المتطوع', 'البرنامج', 'رابط التوقيع'],
@@ -847,7 +821,6 @@ function* apiSubmit(p) {
   if (reg.status === STATUS.GUARDIAN) waSent = yield* sendSignerLink(reg, prog, 'guardian');
   else if (reg.status === STATUS.EMPLOYER) waSent = yield* sendSignerLink(reg, prog, 'employer');
   yield Cache.del('config');
-  yield Mirror.program(reg, prog);
   yield* mailVolunteerReceived(reg, prog);
   const waits = { };
   waits[STATUS.EMPLOYER] = '<p>بانتظار توقيع صاحب العمل إلكترونيا' + (waSent ? '' : ' (<strong>تعذر إرسال الواتساب</strong>، افتح التسجيل في اللوحة وأرسل الرابط يدويا)') + '.</p>';
@@ -931,7 +904,6 @@ function* apiEmployerSign(p) {
     yield DB.update('regs', r);
   } finally { yield Lock.off(); }
   const prog = yield* getProgram(r.programId);
-  yield Mirror.program(r, prog);
   if (r.status === STATUS.EMPLOYER) yield* sendSignerLink(r, prog, 'employer');
   const nextTxt = r.status === STATUS.PM ? 'وانتقل طلبك لمدير المشروع' : r.status === STATUS.EMPLOYER ? 'وباقي توقيع صاحب العمل' : 'وانتقل طلبك للمشرف للاعتماد';
   yield* mail(r.email, 'وقّع ' + S.label + ' على ميثاقك — ' + r.programName, 'وقّع ' + S.label,
@@ -1034,7 +1006,6 @@ function* apiResubmit(p) {
   yield DB.update('regs', r);
   if (r.status === STATUS.GUARDIAN) yield* sendSignerLink(r, prog, 'guardian');
   else if (r.status === STATUS.EMPLOYER) yield* sendSignerLink(r, prog, 'employer');
-  yield Mirror.program(r, prog);
   yield* mailAdmin('أعاد الإرسال بعد التعديل: ' + r.name + ' — ' + r.programName, 'أعاد المتطوع الإرسال', regSummaryHtml(r));
   if (r.status === STATUS.PM) yield* alertProjectManagers(prog, 'أعاد المتطوع الإرسال بعد التعديل: ' + r.name);
   return { status: r.status };
@@ -1134,11 +1105,9 @@ function* apiApprove(p) {
     if (fresh.status !== STATUS.PENDING) fail('اعتُمد هذا التسجيل أو تغيرت حالته قبل قليل');
     const name = 'ميثاق التطوع - ' + fresh.name + ' - ' + fresh.regId + '.pdf';
     fresh.finalId = yield Files.put('approved', name, 'application/pdf', pdf, prog.name || fresh.programName);
-    fresh.finalUrl = yield Files.url(fresh.finalId);
     fresh.status = STATUS.APPROVED; fresh.approvedBy = s.name + ' — ' + s.title; fresh.approvedAt = now(); fresh.updated = now();
     yield DB.update('regs', fresh);
   } finally { yield Lock.off(); }
-  yield Mirror.program(fresh, prog);
   yield* mailVolunteerApproved(fresh, prog, { b64: pdf, mime: 'application/pdf', name: 'ميثاق التطوع - ' + fresh.regId + '.pdf' });
   if (prog.kind === 'project') yield* afterAssignmentApproved(fresh, prog);
   yield* audit(s.name, 'تعميد التسكين', fresh.regId, prog.name);
@@ -1152,7 +1121,6 @@ function* apiRequestChanges(p) {
   const note = String(p.note || '').trim(); if (!note) fail('اكتب الملاحظة');
   r.status = STATUS.CHANGES; r.note = note.slice(0, 2000); r.updated = now();
   yield DB.update('regs', r);
-  yield Mirror.program(r, yield* getProgram(r.programId));
   const link = yield* trackLink(r);
   yield* mail(r.email, 'مطلوب تعديل على تسجيلك — ' + r.programName, 'مطلوب تعديل',
     '<p>أهلا ' + h(firstName(r.name)) + '،</p><p>راجع فريق الجمعية تسجيلك في <strong>' + h(r.programName) + '</strong>، ويحتاج تعديلا بسيطا:</p>' +
@@ -1170,7 +1138,6 @@ function* apiReject(p) {
   r.status = STATUS.REJECTED; r.reason = reason.slice(0, 2000); r.updated = now();
   yield DB.update('regs', r);
   yield Cache.del('config');
-  yield Mirror.program(r, yield* getProgram(r.programId));
   yield* mail(r.email, 'بخصوص تسجيلك في ' + r.programName, 'شكرا لاهتمامك',
     '<p>أهلا ' + h(firstName(r.name)) + '،</p><p>نشكرك على رغبتك في التطوع معنا في <strong>' + h(r.programName) + '</strong>. نعتذر عن عدم قبول التسجيل هذه المرة، للسبب التالي:</p>' +
     '<p style="background:#F4F6FA;border-right:4px solid #C4332B;padding:12px 16px;border-radius:10px">' + h(r.reason) + '</p><p>يسعدنا تسجيلك في فرص قادمة.</p>');
@@ -1198,42 +1165,21 @@ function* apiSaveProgram(p) {
     platform: JSON.stringify(cleanPlatform(x.platform)),
     updated: now()
   });
-  yield* applyTemplate(o, p, name);
+  yield* applyTemplate(o, p);
   if (row) yield DB.update('programs', o); else yield DB.insert('programs', o);
   yield Cache.del('config');
   return { id: o.id };
 }
-function* applyTemplate(o, p, name) {
-  const own = !!((p.template && p.template.b64) || p.templateLink);
-  if (own) {
-    o.charterId = '';
-    if (p.template && p.template.b64) {
-      const bytes = Math.floor(String(p.template.b64).split(',').pop().length * 3 / 4);
-      if (bytes > CONFIG.MAX_FILE_MB * 1048576) fail('ملف القالب كبير');
-      o.templateId = yield Docs.importWord(p.template, 'قالب ميثاق - ' + name); o.templateName = p.template.name;
-    } else {
-      const m = String(p.templateLink).match(/\/d\/([\w-]{20,})/) || String(p.templateLink).match(/^([\w-]{25,})$/);
-      if (!m) fail('رابط Google Docs غير صحيح');
-      const info = yield Docs.check(m[1]);
-      o.templateId = m[1]; o.templateName = info.name;
-    }
-  } else if (p.charterId != null) {
-    // اختيار ميثاق من المكتبة ('' = بلا ميثاق خاص)
-    const cid = str(p.charterId, 40);
-    if (cid) {
-      const c = yield DB.get('charters', cid);
-      if (!c || c.active === NO) fail('الميثاق غير موجود في المكتبة');
-      o.charterId = c.id; o.templateId = ''; o.templateName = c.name; o.charterText = c.text;
-      return;
-    }
-    if (o.charterId) { o.charterId = ''; o.templateId = ''; o.templateName = ''; o.charterText = ''; return; }
-  } else if (o.charterId) {
-    const c = yield DB.get('charters', o.charterId);
-    if (c && c.active !== NO) { o.templateName = c.name; o.charterText = c.text; return; }
+// ميثاق البرنامج من مكتبة المواثيق ('' = الافتراضي). رفع ملفات Word وروابط Google Docs لم يعد مدعوما.
+function* applyTemplate(o, p) {
+  if ((p.template && p.template.b64) || p.templateLink) fail('رفع ملف Word أو رابط Google Docs لم يعد مدعوما. اكتب الميثاق في «الإعدادات الرئيسية ← المواثيق» واختره هنا');
+  const cid = p.charterId != null ? str(p.charterId, 40) : o.charterId;
+  if (cid) {
+    const c = yield DB.get('charters', cid);
+    if (c && c.active !== NO) { o.charterId = c.id; o.templateId = ''; o.templateName = c.name; o.charterText = c.text; return; }
+    if (p.charterId != null) fail('الميثاق غير موجود في المكتبة');
   }
-  if (o.templateId) {
-    try { o.charterText = yield Docs.text(o.templateId); } catch (err) { fail('تعذر قراءة القالب: تأكد أن الملف موجود ولديك صلاحية عليه'); }
-  } else o.charterText = '';
+  o.charterId = ''; o.templateId = ''; o.templateName = ''; o.charterText = '';
 }
 
 function cleanPlatform(x) {
@@ -1415,7 +1361,6 @@ function* buildPdf(r, prog, appr) {
   const role = r.roleId ? yield DB.get('roles', r.roleId) : null;
   const stampId = yield KV.get('STAMP_ID');
   const job = {
-    templateId: prog.templateId || '',
     name: 'ميثاق التطوع - ' + (r.regId || ''),
     text: prog.charterText || (yield* defaultText()) || '',
     map: Object.assign(placeholderMap(person, prog, r, appr, role), yield* charterVars(prog), programExtras(prog)),
@@ -1487,7 +1432,7 @@ function* defaultText() {
   const v = yield Cache.get('default_text');
   if (v) return v;
   let t = '';
-  try { t = yield Docs.text(yield Docs.defaultTemplate()); } catch (e) { yield Sys.log(String(e)); }
+  try { t = yield Docs.builtinText(); } catch (e) { yield Sys.log(String(e)); }
   try { if (t) yield Cache.put('default_text', t, 3600); } catch (e) {}
   return t;
 }
@@ -2110,7 +2055,7 @@ function* apiProjectSave(p) {
   // الأدوار
   const roles = yield* saveRoles(o.id, x.roles, pr, isNew, s.rolePolicy);
   o.seats = String(roles.reduce(function (a, r) { return a + num(r.count); }, 0) || '');
-  yield* applyTemplate(o, p, name);
+  yield* applyTemplate(o, p);
   if (isNew) yield DB.insert('programs', o); else yield DB.update('programs', o);
   yield Cache.del('config');
   yield* audit(who.name, isNew ? 'إنشاء مشروع' : 'تعديل مشروع', o.id, name);
@@ -2609,7 +2554,6 @@ function* apiPmAssign(p) {
   r.roleId = role.id; r.roleTitle = role.title; r.status = STATUS.ASSIGNED; r.pmBy = p.who.name; r.pmAt = now(); r.updated = now();
   if (changed && r.draftId) { yield Files.del(r.draftId); r.draftId = ''; } // الميثاق يتجدد بالدور الجديد
   yield DB.update('regs', r);
-  yield Mirror.program(r, prog);
   yield* audit(p.who.name, 'موافقة وتسكين', r.regId, role.title);
   return { status: r.status, roleTitle: r.roleTitle };
 }
@@ -2623,7 +2567,6 @@ function* apiPmSend(p) {
   yield DB.save('regs', regs);
   for (let i = 0; i < regs.length; i++) {
     const r = regs[i], link = yield* trackLink(r);
-    yield Mirror.program(r, prog);
     yield* notify({ phone: r.phone, email: r.email, name: r.name }, 'volunteer_update', [firstName(r.name), prog.name, 'وافق مدير المشروع وسكّنك في دور ' + r.roleTitle + '، وتسكينك الآن عند الإدارة للتعميد', link], { ref: r.regId, link: link, linkText: 'متابعة' });
   }
   yield* audit(p.who.name, 'إرسال تسكين للإدارة', prog.id, regs.length + ' متطوع');
@@ -3417,7 +3360,9 @@ function* apiPayroll(p) {
   const vis = yield* visibleProjects(p.who);
   const cycles = (yield DB.all('cycles')).sort(function (a, b) { return b.id.localeCompare(a.id); });
   const cur = cycleOf(today(), s);
-  let id = str(p.cycleId, 7) || (cycles[0] ? cycles[0].id : cur.id);
+  // الافتراضي: دورة بانتظار الاعتماد إن وُجدت، وإلا معاينة الدورة الجارية
+  const pending = cycles.filter(function (x) { return x.status === PAY.OPEN; })[0];
+  let id = str(p.cycleId, 7) || (pending ? pending.id : cur.id);
   let c = yield* cycleRow(id);
   if (c) yield* refreshCycle(c);
   const cyc = c ? { id: c.id, start: c.start, end: c.end } : cycleById(id, s);
@@ -3772,7 +3717,7 @@ route('dashboard', apiDashboard, ['programs', 'exec', 'finance', 'platform']);
  * تنشئ حسابا لكل صلاحية، ومشرفا بختم، وصفوفا في ورقة Data، ومشروعين معمّدين:
  *   - الأول بدورين (أحدهما مع الأطفال) وساعات أيام مختلفة وتأكيد منتصف الدوام، وفيه متطوعان معتمدان
  *   - الثاني بلا تأكيد منتصف الدوام، وفيه متطوع معتمد
- * تُشغَّل من لوحة المحاكاة (simSeed) أو seedTest() في Apps Script، ومرة واحدة فقط. */
+ * تُشغَّل من لوحة المحاكاة (simSeed)، ومرة واحدة فقط. */
 
 const SEED_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const SEED_STAFF = [
@@ -4032,7 +3977,7 @@ function* apiMainSettings(p) {
   const sl = yield* activeSupervisors();
   for (let i = 0; i < sl.length; i++) sups.push({ id: sl[i].id, name: sl[i].name, title: sl[i].title, signature: yield* dataUrl(sl[i].signatureId) });
   let builtin = '';
-  try { builtin = yield Docs.text(yield Docs.defaultTemplate()); } catch (e) {}
+  try { builtin = yield Docs.builtinText(); } catch (e) {}
   return { approvers: out, org: yield* orgInfo(), orgDefault: ORG_DEFAULT, charters: yield* chartersList(), builtinCharter: builtin,
     seals: { stamp: yield* dataUrl(stampId), supervisors: sups }, letterhead: yield* letterheadView(), starters: CHARTER_STARTERS };
 }
@@ -4222,12 +4167,12 @@ function* apiSimSeed(p) {
   return yield* seedTestData(!!p.wipe);
 }
 
-/* محوّل Cloudflare: النواة نفسها على Workers + D1. يُدمج بعد النواة في server/dist/worker.js (وحدة ES).
+/* محوّل Cloudflare: ينفّذ التأثيرات على Workers + D1.
  * - كل جدول في TABLES جدول D1 بالاسم نفسه وأعمدة نصية، والمفتاح الأساسي pk.
  * - kv وcache جدولان صغيران. الملفات في D1 مقسّمة إلى قطع (لا يحتاج R2 ولا بطاقة دفع).
  * - المهام المجدولة: scheduled() كل ٥ دقائق ← cronTick().
- * - البيئة من متغير ENV في wrangler (test | prod). الميثاق والبريد: بدائل مؤقتة حتى يُربط Google API في النقل الكامل.
- * لا يتغير عند النقل إلا هذا الملف. */
+ * - البيئة من متغير ENV في wrangler (test | prod).
+ * - البريد غير مربوط بعد: الرسائل تذهب بالواتساب (Kapso) متى ضُبط، وإلا تُسجّل «تعذر» في جدول الرسائل. */
 
 const CF_CHUNK = 900000; // حجم قطعة الملف (أقل من حد صف D1)
 let CF_ENV = null, CF_DB = null, CF_READY = false, CF_QUEUE = Promise.resolve();
@@ -4319,14 +4264,13 @@ async function cfRaw(e) {
       return { b64: p.map(function (x) { return x.data; }).join(''), mime: f.mime, name: f.name };
     }
     case 'file.del': await CF_DB.batch([CF_DB.prepare('DELETE FROM file_parts WHERE id = ?').bind(a[0]), CF_DB.prepare('DELETE FROM files WHERE id = ?').bind(a[0])]); return true;
-    case 'file.url': return '';
     case 'kv.get': { const r = await CF_DB.prepare('SELECT v FROM kv WHERE k = ?').bind(a[0]).first(); return r ? r.v : null; }
     case 'kv.set': await CF_DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(a[0], String(a[1])).run(); return true;
     case 'kv.all': { const o = {}; (await CF_DB.prepare('SELECT k, v FROM kv').all()).results.forEach(function (r) { o[r.k] = r.v; }); return o; }
     case 'cache.get': { const r = await CF_DB.prepare('SELECT v, exp FROM cache WHERE k = ?').bind(a[0]).first(); if (!r) return null; if (r.exp < Date.now()) { await CF_DB.prepare('DELETE FROM cache WHERE k = ?').bind(a[0]).run(); return null; } return r.v; }
     case 'cache.put': await CF_DB.prepare('INSERT INTO cache (k, v, exp) VALUES (?,?,?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp').bind(a[0], String(a[1]), Date.now() + a[2] * 1000).run(); return true;
     case 'cache.del': await CF_DB.prepare('DELETE FROM cache WHERE k = ?').bind(a[0]).run(); return true;
-    case 'lock.on': case 'lock.off': return true; // الطلبات متسلسلة في cfRun
+    case 'lock.on': case 'lock.off': return true; // الطلبات متسلسلة داخل العامل في cfRun
     case 'net.fetch': {
       const o = a[1] || {}, headers = Object.assign({}, o.headers || {});
       if (o.contentType) headers['content-type'] = o.contentType;
@@ -4336,11 +4280,7 @@ async function cfRaw(e) {
     case 'mail.send': throw new Error('البريد غير مربوط في نسخة Cloudflare التجريبية');
     case 'mail.ready': return false;
     case 'docs.render': return { b64: await cfRenderCharter(a[0]), mime: 'application/pdf' };
-    case 'docs.import': return 'doc_' + crypto.randomUUID().slice(0, 8);
-    case 'docs.check': return { name: 'قالب ' + String(a[0]).slice(0, 6) };
-    case 'docs.text': { const r = await CF_DB.prepare('SELECT v FROM kv WHERE k = ?').bind('DOC_TEXT_' + a[0]).first(); return r ? r.v : CF_CHARTER; }
-    case 'docs.default': return 'default';
-    case 'mirror.program': return true;
+    case 'docs.builtin': return CF_CHARTER;
     case 'sys.log': console.log('[log]', a[0]); return true;
     case 'sys.env': return (CF_ENV && CF_ENV.ENV) || 'prod';
     case 'sys.now': return Date.now();
@@ -4430,7 +4370,6 @@ export default {
 
 const CF_CHARTER = 'ميثاق التطوع — {البرنامج}\n\nأنا المتطوع/ـة: {الاسم}، {الجنسية}، رقم الهوية أو الإقامة: {رقم_الهوية}، جوال: {الجوال}، أتطوع في {البرنامج} لدى جمعية غراس لتنمية الطفل بدور {الدور}، وألتزم بما يلي:\n١. الحضور في الأيام المحددة بمجموع {ساعات_الدور}.\n٢. المحافظة على سلامة الأطفال وخصوصيتهم.\n\nالمهام: {مهام_الدور}\nالنقل: {تكلفة_النقل} — الإعاشة: {تكلفة_الإعاشة}\n\nتوقيع المتطوع: {توقيع_المتطوع}\nاعتماد الجمعية: {اسم_المشرف} {الختم} {توقيع_المشرف}';
 
-// PDF مؤقت (النسخة التجريبية فقط؛ الميثاق الحقيقي يولّد من قالب Google Docs)
 // الميثاق الفعلي: الكليشة المرفوعة خلفية، والنص من المكتبة أو من البرنامج
 async function cfRenderCharter(job) {
   const lh = J((await cfRaw({ fx: 'kv.get', a: ['LETTERHEAD'] })), null);
@@ -4444,18 +4383,4 @@ async function cfRenderCharter(job) {
   }
   try { return await renderCharter(out); }
   catch (e) { if (out.letterhead) { out.letterhead = null; return await renderCharter(out); } throw e; }   // كليشة تالفة: نكمل بلا خلفية
-}
-function cfTinyPdf(job) {
-  const lines = ['Gheras charter (Cloudflare test preview)', 'Reg: ' + String((job.map || {})['رقم_التسجيل'] || ''), 'Generated: ' + new Date().toISOString()];
-  const content = 'BT /F1 14 Tf 60 780 Td ' + lines.map(function (l, i) { return (i ? '0 -22 Td ' : '') + '(' + l.replace(/[^\x20-\x7e]/g, '').replace(/[()\\]/g, '') + ') Tj'; }).join(' ') + ' ET';
-  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
-  let pdf = '%PDF-1.4\n';
-  const offs = [];
-  objs.forEach(function (o, i) { offs.push(pdf.length); pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
-  const x = pdf.length;
-  pdf += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map(function (o) { return ('000000000' + o).slice(-10) + ' 00000 n \n'; }).join('') +
-    'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF';
-  return btoa(pdf);
 }
