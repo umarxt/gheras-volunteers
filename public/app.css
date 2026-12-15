@@ -722,3 +722,61 @@ body.stage-mode .mode-pill { color: rgba(255, 255, 255, .8); }
 .st-chip.adj-wait { background: rgba(232, 160, 48, .2); color: #8A5A00; }
 .pa-card.adj-wait, .pay-proj.adj-wait { border-color: rgba(232, 160, 48, .7); }
 @media (max-width: 560px) { .miss-list { columns: 1; } }
+
+/* ——— طلب التنفيذ (منهجية المبادرات) ——— */
+.rq-list { display: grid; gap: 14px; }
+.rq-sec { padding: 14px 16px; border-radius: var(--radius-md); background: var(--well); }
+.rq-sec.na { opacity: .7; }
+.rq-sec .field { margin: 0 0 10px; }
+.rq-sec .field:last-child { margin-bottom: 0; }
+.rq-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.rq-head h3 { margin: 0; font-size: 16px; font-weight: 500; color: var(--ink); }
+.rq-head .grow { flex: 1; }
+.rq-na { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); cursor: pointer; padding: 4px 10px; border-radius: 999px; background: var(--surface); }
+.rq-na input { width: 16px; height: 16px; accent-color: var(--accent); }
+.rq-table-wrap { overflow-x: auto; }
+.rq-table { width: 100%; border-collapse: collapse; }
+.rq-table th { text-align: start; font-weight: 500; font-size: 13px; color: var(--muted); padding: 0 4px 6px; }
+.rq-table td { padding: 4px; vertical-align: top; }
+.rq-table td .input, .rq-table td .select { min-width: 0; width: 100%; }
+.rq-table td.rq-del { width: 40px; }
+@media (max-width: 640px) {
+  .rq-table thead { display: none; }
+  .rq-table, .rq-table tbody, .rq-table tr, .rq-table td { display: block; width: 100%; }
+  .rq-table tr { padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+  .rq-table td::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+  .rq-table td.rq-del { width: auto; text-align: end; }
+}
+.sev { display: inline-block; min-width: 34px; padding: 2px 8px; border-radius: 999px; text-align: center; font-weight: 500; }
+.sev.lo { background: rgba(108, 189, 83, .18); color: #2F6E20; }
+.sev.mid { background: rgba(230, 168, 23, .2); color: #8A5A00; }
+.sev.hi { background: var(--danger-bg); color: var(--danger); }
+.gantt-wrap { overflow-x: auto; }
+.gantt { border-collapse: separate; border-spacing: 2px; font-size: 13px; }
+.gantt th { font-weight: 400; color: var(--muted); padding: 2px 4px; text-align: center; }
+.gantt tbody th { text-align: start; color: var(--ink); white-space: nowrap; padding-inline-end: 10px; }
+.gantt tbody th small { display: block; color: var(--muted); }
+.gantt td { width: 22px; min-width: 22px; height: 22px; border-radius: 4px; background: var(--surface); }
+.gantt td.on { background: var(--teal); }
+.rq-files { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rq-file { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--surface); }
+.size-res { margin: 4px 0 0; font-size: 16px; }
+.vol-qs { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.rq-view summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 4px 0; }
+.rq-vsec { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.rq-vsec b { display: block; font-weight: 500; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.rq-v { margin: 2px 0 0; white-space: pre-line; }
+.rq-sq { margin: 0; padding-inline-start: 20px; }
+.rq-sq b { font-weight: 500; }
+/* أيام الدور */
+.day-pick .dp-month { margin: 0 0 10px; }
+.day-pick .dp-month > b { display: block; font-weight: 500; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.dp-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.dp-day { position: relative; cursor: pointer; }
+.dp-day input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.dp-day span { display: grid; place-items: center; min-width: 54px; padding: 6px 8px; border-radius: 10px; background: var(--surface); box-shadow: var(--knob); font-size: 12px; color: var(--muted); line-height: 1.3; }
+.dp-day span b { font-size: 16px; font-weight: 500; color: var(--ink); }
+.dp-day.on span { background: var(--accent); color: var(--accent-ink); }
+.dp-day.on span b { color: var(--accent-ink); }
+.dp-day input:focus-visible + span { box-shadow: var(--glow); }
+.day-pick.bad .dp-days { outline: 2px solid var(--danger); outline-offset: 4px; border-radius: 10px; }

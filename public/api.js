@@ -89,6 +89,7 @@
     const pl = p.platform || {}, gov = !!pl.govPartner, limit = gov ? LIMITS.govDay : LIMITS.day;
     const a = toMin(p.timeFrom), b = toMin(p.timeTo);
     const out = { limit, gov, daily: 0, over: false, n: 1, periods: [], monthOver: false, monthMax: 0 };
+    if (p.kind === "project") return out; // المشروع لا يُقسم: لا يُقبل فيه يوم أكثر من ٨ ساعات
     if (a == null || b == null || b <= a) return out;
     const mins = b - a;
     out.daily = mins / 60;

@@ -294,7 +294,6 @@
   function roleFacts(r) {
     const c = [];
     if (r.hours) c.push(`<span class="chip">${ic.hour}${T.arCount(Number(r.hours), T.W_HOUR)}</span>`);
-    if (Number(r.hourRate)) c.push(`<span class="chip">أجر الساعة ${toAr(r.hourRate)} ريال</span>`);
     const cost = roleCostLine(r); if (cost) c.push(`<span class="chip">${esc(cost)}</span>`);
     if (r.childContact) c.push('<span class="chip warn">تعامل مباشر مع الأطفال</span>');
     if (r.left != null) c.push(`<span class="chip ${r.left ? "" : "warn"}">${ic.seat}${r.left ? `متبقي ${toAr(r.left)}` : "اكتمل العدد"}</span>`);
