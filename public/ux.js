@@ -39,6 +39,8 @@
     if (action) { var ab = $(".ta", el); ab.textContent = action.label; ab.onclick = function () { dismiss(el); if (action.onClick) action.onClick(); }; }
     return el;
   }
+  // يغلق كل الرسائل الظاهرة (عند الانتقال إلى صفحة أو خطوة أخرى، فلا يبقى تنبيه من صفحة سابقة)
+  function clearToasts() { if (tbox) $$(".ux-toast:not(.out)", tbox).forEach(dismiss); }
   function dismiss(el) { if (!el || el.classList.contains("out")) return; el.classList.add("out"); setTimeout(function () { el.remove(); }, reduced() ? 120 : 150); }
   var OKRE = /وصل|سُجّل|تم |تمّ|حُفظ|حفظ|نُسخ|أرسلنا|أُرسل|أرسل|يعطيك|حدّثنا|أكّدنا|رجّعناك|شكرا|تحدّث|اعتُمد|عُمّد|عُيّن|اختير|أُضيف|أضفنا|رُفع|تحديث|أُعيد|أُزيل|حُذف|سُكّن|فُتح|صُدّر|جاهز|حُدد|وُلّدت|أُخذ/;
   var WARNRE = /^(اختر|اكتب|أكّد|أكد|وقّع|راجع|أدخل|حدد|حدّد)|مطلوب|لازم|يجب|عندك تسجيل|لديك تسجيل|^نعتذر/;
@@ -434,7 +436,7 @@
     // نصوص التوست القديمة تمر من الدالة الجديدة
     if (window.GherasKit) window.GherasKit.toast = function (msg, ms) { var t = infer(msg, ms || 0); showToast(t, msg, null, { ms: ms && ms > 2600 && t !== "error" ? ms : 4000 }); };
   }
-  window.UX = { toast: showToast, run: run, confirm: confirmDlg, retry: retry, progress: progress, celebrate: celebrate, focusFirstError: focusFirstError, validate: validate, skeleton: skeleton };
+  window.UX = { toast: showToast, clear: clearToasts, run: run, confirm: confirmDlg, retry: retry, progress: progress, celebrate: celebrate, focusFirstError: focusFirstError, validate: validate, skeleton: skeleton };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();
 

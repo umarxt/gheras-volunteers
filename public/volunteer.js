@@ -29,7 +29,7 @@
   let S = blank();
   let pad = null;
   function blank() { return { vtoken: "", step: 0, mode: "new", token: null, person: {}, kind: "", programId: "", answers: {}, files: {}, agreed: false, employerPhone: "", note: "",
-    inviteCode: "", join: null, roleId: "", role: null, schedText: "", guardianName: "", guardianPhone: "", govEmployee: "", pp: null, hasProof: false }; }
+    inviteCode: "", join: null, roleId: "", role: null, schedText: "", guardianName: "", guardianPhone: "", govEmployee: "", pp: null, hasProof: false, proofFor: "", govMsg: "" }; }
   const program = () => (S.join && S.join.program.id === S.programId ? S.join.program : programs.find((p) => p.id === S.programId) || null);
   // المشاريع (من رابط الدعوة): الدور المختار، ومن عمره أقل من سن الرشد يوقّع ولي أمره
   const curRole = () => (S.join ? (S.join.roles || []).find((r) => r.id === S.roleId) || null : S.role);
@@ -41,7 +41,9 @@
   const steps = () => (S.mode === "edit" ? ["person", "details", "charter"] : S.inviteCode ? ["role", "person", "details", "charter"] : ["person", "path", "details", "charter"]);
 
   // ——— الشاشات ———
+  const clearToasts = () => { if (window.UX && UX.clear) UX.clear(); };
   function show(id) {
+    clearToasts();
     ["screenHome", "screenSteps", "screenStatus", "screenDone"].forEach((s) => ($("#" + s).hidden = s !== id));
     const inApp = id === "screenSteps" || id === "screenStatus";
     $("#topbar").hidden = !inApp;
@@ -134,16 +136,18 @@
         </div>
       </div></div>` + platformCard();
   }
-  // ——— منصة العمل التطوعي: إثبات التسجيل فيها، ولا يُقبل موظفو الجهات الحكومية ———
+  // ——— منصة العمل التطوعي: إثبات التسجيل فيها، والموظف الحكومي بحد ساعات شهري ———
+  const GOV_HOURS = () => (S.join && S.join.govMonthHours) || 100;
+  const proofOk = () => !!S.pp || (S.hasProof && S.proofFor === S.person.nationalId);
   function platformCard() {
-    const gov = S.govEmployee, f = S.pp;
+    const gov = S.govEmployee, f = S.pp, had = proofOk() && !f;
     return `<div class="card" id="platformCard"><h2 class="card-title">المنصة الوطنية للعمل التطوعي</h2>
       <p style="margin:-6px 0 14px;color:var(--ink-2)">تُوثَّق ساعاتك في المنصة الوطنية للعمل التطوعي، لذا يلزم أن تكون مسجلا فيها.</p>
       <div class="grid">
         ${segField("govEmployee", "هل تعمل موظفا في جهة حكومية؟", ["نعم", "لا"], gov, true)}
-        ${gov === "نعم" ? `<div class="note-box bad" id="govNote"><strong>نعتذر، لا يمكن قبول تسجيلك</strong>لا يُقبل تسجيل موظفي الجهات الحكومية في برامج الجمعية وفق أنظمة المنصة الوطنية للعمل التطوعي.</div>` : ""}
-        <div class="field" data-f="platformProof"><span class="field-label">إثبات التسجيل في المنصة${S.hasProof ? "" : '<span class="req">*</span>'}</span>
-          <p class="hint" style="margin:0 0 8px">${S.hasProof ? "لدينا إثبات تسجيلك من تسجيل سابق، ويمكنك رفع إثبات أحدث إن شئت." : "صورة من صفحتك الشخصية في منصة العمل التطوعي (volunteer.sa) يظهر فيها اسمك."}</p>
+        ${gov === "نعم" ? `<div class="note-box" id="govNote"><strong>يُقبل تسجيلك</strong>على ألا تتجاوز ساعاتك في غراس ${toAr(GOV_HOURS())} ساعة في الشهر، في كل مشاريعك مجتمعة. تشارك في التطوع العام، وفي الأدوار التي لا تتجاوز هذا الحد.</div>` : ""}
+        <div class="field" data-f="platformProof"><span class="field-label">إثبات التسجيل في المنصة${had ? "" : '<span class="req">*</span>'}</span>
+          <p class="hint" style="margin:0 0 8px">${had ? "لدينا إثبات تسجيلك من تسجيل سابق، ويمكنك رفع إثبات أحدث إن شئت." : "صورة من صفحتك الشخصية في منصة العمل التطوعي (volunteer.sa) يظهر فيها اسمك."}</p>
           <label class="drop">${ic.up.replace("<svg", '<svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"')}<span>اضغط لاختيار ملف (صورة أو PDF)</span><input type="file" hidden data-pp="1" accept="image/*,application/pdf"></label>
           <ul class="files">${f ? `<li><span class="fname">${esc(f.name)}</span><button type="button" data-rmpp="1" aria-label="حذف">×</button></li>` : ""}</ul><p class="hint err" hidden></p></div>
       </div></div>`;
@@ -161,7 +165,8 @@
       S.person = Object.assign({}, r.person, { nationalId: id });
       if (!S.person.email && keep.email) S.person.email = keep.email;
       S.vtoken = r.vtoken || "";
-      S.hasProof = !!r.hasPlatformProof;
+      S.hasProof = !!r.hasPlatformProof; S.proofFor = r.hasPlatformProof ? id : "";
+      if (r.govEmployee) S.govEmployee = r.govEmployee;
       saveDraft(); renderStep();
       topToast(`أهلا ${esc(String(r.person.name || "").split(" ")[0])}، استرجعنا بياناتك`, "عدّل ما تغيّر منها، وسنحدّثه في سجلك", 0, "user");
     } catch (e) { if (e && e.message) K.toast(e.message); }
@@ -240,8 +245,7 @@
     chk("city", !!p.city, "اكتب المدينة");
     chk("qualification", !!p.qualification, "اختر المؤهل");
     chk("govEmployee", S.govEmployee === "لا" || S.govEmployee === "نعم", "حدد هل تعمل موظفا في جهة حكومية");
-    if (S.govEmployee === "نعم") { err("govEmployee", "لا يُقبل تسجيل موظفي الجهات الحكومية"); bad.push("govEmployee"); }
-    chk("platformProof", !!S.pp || S.hasProof, "أرفق إثبات تسجيلك في منصة العمل التطوعي");
+    chk("platformProof", proofOk(), "أرفق إثبات تسجيلك في منصة العمل التطوعي");
     return bad;
   }
 
@@ -294,8 +298,10 @@
     const cost = roleCostLine(r); if (cost) c.push(`<span class="chip">${esc(cost)}</span>`);
     if (r.childContact) c.push('<span class="chip warn">تعامل مباشر مع الأطفال</span>');
     if (r.left != null) c.push(`<span class="chip ${r.left ? "" : "warn"}">${ic.seat}${r.left ? `متبقي ${toAr(r.left)}` : "اكتمل العدد"}</span>`);
+    if (govOver(r)) c.push(`<span class="chip warn">يتجاوز ${toAr(GOV_HOURS())} ساعة في الشهر</span>`);
     return `<div class="chips">${c.join("")}</div>`;
   }
+  const govOver = (r) => S.govEmployee === "نعم" && Number(r.monthMax) > GOV_HOURS();
   function joinBlocked() {
     const p = program();
     if (!S.join.open) return "التسجيل في هذا المشروع مغلق حاليا";
@@ -311,8 +317,10 @@
       ${j.totals && j.totals.hours ? `<div class="detail"><dt>إجمالي الساعات</dt><dd>${T.arCount(j.totals.hours, T.W_HOUR)} في ${toAr(j.totals.sessions)} ${j.totals.sessions > 2 && j.totals.sessions < 11 ? "أيام" : "يوما"}</dd></div>` : ""}
     </dl>${p.desc ? `<p style="margin:14px 0 0;color:var(--ink-2)">${esc(p.desc)}</p>` : ""}</div>`;
     if (jb) return h + `<div class="note-box bad"><strong>نعتذر</strong>${esc(jb)}</div>`;
+    if (S.govMsg) h += `<div class="note-box bad" id="govRoleNote"><strong>اختر دورا آخر</strong>${esc(S.govMsg)}</div>`;
+    else if (S.govEmployee === "نعم" && (j.roles || []).length && (j.roles || []).every(govOver)) h += `<div class="note-box bad"><strong>لا يناسب هذا المشروع الموظف الحكومي</strong>كل أدواره تتجاوز ${toAr(GOV_HOURS())} ساعة في الشهر. يمكنك التسجيل في التطوع العام.</div>`;
     h += `<div class="card"><h2 class="card-title">الأدوار</h2><div class="prog-list" role="radiogroup" aria-label="الأدوار">
-      ${(j.roles || []).map((r) => { const off = !r.left, on = S.roleId === r.id; return `<label class="prog-card role-card ${on ? "checked" : ""} ${off ? "off" : ""}"><input type="radio" name="roleId" value="${esc(r.id)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}><span><h4>${esc(r.title)}</h4>${r.tasks ? `<p>${esc(r.tasks)}</p>` : ""}${roleFacts(r)}</span><span class="prog-tick" aria-hidden="true">${ic.tick}</span></label>`; }).join("") || '<p class="empty">لا توجد أدوار</p>'}
+      ${(j.roles || []).map((r) => { const off = !r.left || govOver(r), on = S.roleId === r.id && !off; return `<label class="prog-card role-card ${on ? "checked" : ""} ${off ? "off" : ""}"><input type="radio" name="roleId" value="${esc(r.id)}" ${on ? "checked" : ""} ${off ? "disabled" : ""}><span><h4>${esc(r.title)}</h4>${r.tasks ? `<p>${esc(r.tasks)}</p>` : ""}${roleFacts(r)}</span><span class="prog-tick" aria-hidden="true">${ic.tick}</span></label>`; }).join("") || '<p class="empty">لا توجد أدوار</p>'}
     </div>
     ${(j.roles || []).some((r) => r.childContact) ? '<p class="hint" style="margin-top:12px">الأدوار التي فيها تعامل مباشر مع الأطفال تحتاج استيفاء متطلبات الحماية قبل التسكين، وتستوفيها من صفحة المتابعة بعد الإرسال.</p>' : ""}</div>`;
     return h;
@@ -476,8 +484,9 @@
     if (key === "person") {
       const bad = validatePerson();
       if (bad.length) return focusBad(bad);
-      if (S.govEmployee === "نعم") { K.toast("نعتذر، لا يُقبل تسجيل موظفي الجهات الحكومية"); return; }
       if (S.inviteCode && joinBlocked()) { K.toast(joinBlocked()); return; }
+      if (!(await contactOk())) return;
+      if (S.govEmployee === "نعم" && S.inviteCode && !(await govOk({ code: S.inviteCode, roleId: S.roleId }))) return;
     }
     if (key === "path") {
       const kind = ($('input[name="kind"]:checked') || {}).value;
@@ -490,16 +499,42 @@
         S.programId = pid;
       }
       if (blocked(program())) { K.toast(blocked(program())); return; }
+      if (S.govEmployee === "نعم" && program().kind === "program" && !(await govOk({ programId: S.programId }))) return;
     }
     if (key === "role") {
       if (joinBlocked()) { K.toast(joinBlocked()); return; }
       const rid = ($('input[name="roleId"]:checked') || {}).value;
       if (!rid) { K.toast("اختر الدور"); return; }
-      S.roleId = rid;
+      S.roleId = rid; S.govMsg = "";
     }
     if (key === "details") { const bad = validateDetails(); if (bad.length) return focusBad(bad); }
     if (key === "charter") return submit();
-    S.step++; saveDraft(); renderStep();
+    S.step++; saveDraft(); clearToasts(); renderStep();
+  }
+  // ينقل إلى خطوة ويظلل حقلا فيها برسالة (أخطاء الخادم وحقول الخطوات السابقة)
+  function backTo(key, f, msg) {
+    const i = steps().indexOf(key); if (i < 0) { K.toast(msg, 5000); return; }
+    S.step = i; saveDraft(); clearToasts(); renderStep();
+    if (f) { err(f, msg); focusBad([f]); } else K.toast(msg, 5000);
+  }
+  // الجوال والبريد لهوية واحدة: نتحقق مبكرا، والخادم يتحقق عند الإرسال
+  async function contactOk() {
+    let r;
+    try { r = await T.call("contactCheck", { nationalId: S.person.nationalId, phone: S.person.phone, email: S.person.email }); } catch (e) { return true; }
+    const bad = [];
+    if (r.phone) { err("phone", r.phone); bad.push("phone"); }
+    if (r.email) { err("email", r.email); bad.push("email"); }
+    if (bad.length) { focusBad(bad); return false; }
+    return true;
+  }
+  // الموظف الحكومي: هل يناسبه الدور أو البرنامج مع تسجيلاته الأخرى؟
+  async function govOk(where) {
+    let r;
+    try { r = await T.call("govCheck", Object.assign({ nationalId: S.person.nationalId }, where)); } catch (e) { return true; }
+    if (r.fits !== false) { S.govMsg = ""; return true; }
+    if (where.code) { S.govMsg = r.msg; S.roleId = ""; backTo("role", "", r.msg); }
+    else { err("govEmployee", r.msg); focusBad(["govEmployee"]); }
+    return false;
   }
   function focusBad(bad) {
     const el = $(`[data-f="${bad[0]}"]`);
@@ -513,13 +548,13 @@
   function prev() {
     if (S.step === 0) { if (S.mode === "edit") { openStatus(S.token); } else goHome(); return; }
     if (steps()[S.step] === "details") readAnswers();
-    S.step--; saveDraft(); renderStep();
+    S.step--; saveDraft(); clearToasts(); renderStep();
   }
 
   async function submit() {
     if (!S.agreed) { $("#agreeBox").classList.add("bad"); $("#agreeBox").scrollIntoView({ behavior: "smooth", block: "center" }); K.toast("أكّد موافقتك على الميثاق"); return; }
     if (needsEmployer() && !/^05\d{8}$/.test(S.employerPhone || "")) { err("employerPhone", "اكتب جوال صاحب العمل، ١٠ أرقام ويبدأ بـ ٠٥"); $('[data-f="employerPhone"]').scrollIntoView({ behavior: "smooth", block: "center" }); K.toast("اكتب جوال صاحب العمل"); return; }
-    if (needsEmployer() && S.employerPhone === S.person.phone) { err("employerPhone", "هذا جوالك أنت، اكتب جوال صاحب العمل"); $('[data-f="employerPhone"]').scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    if (!proofOk()) { const sigOk = !pad.isEmpty(); backTo("person", "platformProof", "أرفق إثبات تسجيلك في منصة العمل التطوعي"); if (sigOk) K.toast("أرفق الإثبات، ثم ارجع للميثاق ووقّع", 5000); return; }
     if (pad.isEmpty()) { $("#sigpad").classList.add("bad"); $("#sigpad").scrollIntoView({ behavior: "smooth", block: "center" }); K.toast("وقّع في الخانة"); return; }
     const sig = pad.toDataURL();
     $("#nextBtn").disabled = true;
@@ -546,7 +581,10 @@
       K.courier.hide();
     } catch (e) {
       await K.courier.hide();
-      K.toast(e.message || "تعذر الإرسال، حاول مرة أخرى", 4200);
+      if (e.code === "proof") { S.hasProof = false; S.proofFor = ""; backTo("person", "platformProof", e.message); }
+      else if (e.code === "phone" || e.code === "email") backTo("person", e.code, e.message);
+      else if (e.code === "gov") { if (S.inviteCode) { S.govMsg = e.message; S.roleId = ""; backTo("role", "", e.message); } else backTo("person", "govEmployee", e.message); }
+      else K.toast(e.message || "تعذر الإرسال، حاول مرة أخرى", 4200);
     } finally { $("#nextBtn").disabled = false; }
   }
   function showDone(r, prog, wasEdit) {
@@ -646,7 +684,7 @@
       $("#empNewGo").onclick = (e) => {
         const v = $("#empNew").value, er = $("#empNewErr");
         if (!/^05\d{8}$/.test(v)) { er.hidden = false; er.style.color = "var(--danger)"; er.textContent = "رقم الجوال ١٠ أرقام ويبدأ بـ ٠٥"; return; }
-        if (v === (r.person || {}).phone) { er.hidden = false; er.style.color = "var(--danger)"; er.textContent = "هذا جوالك أنت، اكتب جوال " + SL; return; }
+        if (signer === "guardian" && v === (r.person || {}).phone) { er.hidden = false; er.style.color = "var(--danger)"; er.textContent = "هذا جوالك أنت، اكتب جوال " + SL; return; }
         resend(v, e.currentTarget);
       };
     }
@@ -836,7 +874,7 @@
     S = blank();
     Object.assign(S, { mode: "edit", token, regId: d.reg.regId, employerPhone: d.reg.employerPhoneFull || "", person: Object.assign({}, d.reg.person), programId: d.reg.programId, answers: Object.assign({}, d.reg.answers || {}), note: d.reg.note,
       roleId: d.reg.roleId || "", role: d.role || null, schedText: d.scheduleText || "", guardianName: d.reg.guardianName || "", guardianPhone: d.reg.guardianPhoneFull || "",
-      govEmployee: "لا", hasProof: !!d.reg.hasPlatformProof });
+      govEmployee: d.reg.govEmployee || "", hasProof: !!d.reg.hasPlatformProof, proofFor: d.reg.hasPlatformProof ? (d.reg.person || {}).nationalId || "" : "" });
     if (!program()) programs.push(d.program);
     S.kind = program().kind === "general" ? "general" : "program";
     show("screenSteps"); renderStep();
@@ -891,7 +929,11 @@
     const key = steps()[S.step], t = e.target;
     if (key === "person") {
       if (t.id === "nationalId" || t.id === "phone") t.value = T.toEn(t.value).replace(/\D/g, "").slice(0, 10);
-      if (t.id === "nationalId") { if (S.vtoken && t.value !== S.person.nationalId) S.vtoken = ""; if (t.value.length === 10) startLookup(); }
+      if (t.id === "nationalId") {
+        if (S.vtoken && t.value !== S.person.nationalId) S.vtoken = "";
+        if (S.hasProof && t.value !== S.proofFor) { S.hasProof = false; S.proofFor = ""; readPerson(); const c = $("#platformCard"); if (c) c.outerHTML = platformCard(); }
+        if (t.value.length === 10) startLookup();
+      }
       if (t.id === "birthDate") updateAge(false);
       readPerson(); saveDraft();
     } else if (key === "details") {
@@ -911,7 +953,7 @@
       }
       if (f.id === "birthDate") updateAge(true);
       readPerson(); saveDraft();
-      if (f.name === "govEmployee" && !!$("#govNote") !== (S.govEmployee === "نعم")) { renderStep(); const c = $("#platformCard"); if (c) c.scrollIntoView({ block: "center" }); if (S.govEmployee === "نعم") K.toast("نعتذر، لا يُقبل تسجيل موظفي الجهات الحكومية"); }
+      if (f.name === "govEmployee") { S.govMsg = ""; if (!!$("#govNote") !== (S.govEmployee === "نعم")) { const c = $("#platformCard"); if (c) c.outerHTML = platformCard(); } }
       return;
     }
     if (key === "path" && f.name === "kind" && f.value === "general") { autoNext(); return; }

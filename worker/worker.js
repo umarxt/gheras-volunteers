@@ -712,7 +712,7 @@ function* apiLookupStart(p) {
   const person = {};
   PERSON_FIELDS.forEach(function (f) { person[f[0]] = v[f[0]] || ''; });
   person.nationalityName = v.nationalityName || '';
-  const out = { found: true, person: person, vtoken: vt, hasPlatformProof: !!v.platformProof };
+  const out = { found: true, person: person, vtoken: vt, hasPlatformProof: !!v.platformProof, govEmployee: v.govEmployee || '' };
   // كود المتطوع من ورقة Data (بلا بيانات بنكية)
   const pay = yield DB.get('payees', id);
   if (v.code || (pay && pay.code)) out.code = v.code || pay.code;
@@ -727,19 +727,18 @@ function* eligibility(p, person, mustProve) {
   if (age == null) fail('تاريخ الميلاد غير صحيح');
   if (age < MIN_AGE) fail('نعتذر، لا يُقبل التسجيل لمن تقل أعمارهم عن ' + toAr(MIN_AGE) + ' سنة');
   if (p.govEmployee !== 'نعم' && p.govEmployee !== 'لا') fail('حدد هل تعمل موظفا في جهة حكومية');
-  if (p.govEmployee === 'نعم') fail('نعتذر، لا يُقبل تسجيل موظفي الجهات الحكومية في هذا البرنامج وفق أنظمة منصة العمل التطوعي');
   const f = p.platformProof;
   if (f && f.b64) return f;
   if (!mustProve) return null;
   const vol = yield DB.get('volunteers', person.nationalId);
   if (vol && vol.platformProof && (yield* verifiedFor(p.vtoken, person.nationalId))) return null;
-  fail('أرفق ما يثبت تسجيلك في منصة العمل التطوعي');
+  fail('أرفق ما يثبت تسجيلك في منصة العمل التطوعي', 'proof');
 }
 // يحفظ الإثبات في الطلب، ويحدّث سجل المتطوع فقط إن كان صاحبه (نفس الجوال أو تحقق برمز)
-function* keepProof(person, f, regName, verified) {
+function* keepProof(person, f, regName, verified, gov) {
   const v = yield DB.get('volunteers', person.nationalId);
   const mine = v && (verified || !v.phone || v.phone === person.phone);
-  if (mine && v.govEmployee !== 'لا') { v.govEmployee = 'لا'; yield DB.update('volunteers', v); }
+  if (mine && (gov === 'نعم' || gov === 'لا') && v.govEmployee !== gov) { v.govEmployee = gov; yield DB.update('volunteers', v); }
   if (!f) return mine && v.platformProof ? v.platformProof : '';
   const id = yield* saveUpload(f, 'attachments', 'إثبات التسجيل في منصة العمل التطوعي - ' + regName, 'منصة العمل التطوعي');
   if (mine) { v.platformProof = id; yield DB.update('volunteers', v); }
@@ -751,6 +750,7 @@ function* apiSubmit(p) {
   const sigB64 = String(p.signature || '').split(',').pop();
   if (!sigB64) fail('التوقيع مطلوب');
   const proof = yield* eligibility(p, person, true);
+  yield* assertContact(person);
   const s = yield* settings();
   let reg, prog, role = null;
   yield Lock.on();
@@ -774,6 +774,7 @@ function* apiSubmit(p) {
       const taken = regs.filter(function (r) { return r.roleId === role.id && [STATUS.REJECTED, STATUS.ENDED].indexOf(r.status) < 0; }).length;
       if (num(role.count) && taken >= num(role.count)) fail('اكتمل العدد في هذا الدور، اختر دورا آخر');
     }
+    if (p.govEmployee === 'نعم') yield* govCheck(person.nationalId, prog, role, '', 'me');
     const age = ageOn(person.birthDate, today());
     const minor = prog.kind === 'project' && age != null && age < s.minorAge;
     const guardianPhone = digits(p.guardianPhone);
@@ -785,7 +786,6 @@ function* apiSubmit(p) {
     const emp = prog.employerSig && person.nationality !== 'سعودي' && !minor;
     const empPhone = digits(p.employerPhone);
     if (emp && !okPhone(empPhone)) fail('اكتب جوال صاحب العمل، فهذا البرنامج يحتاج توقيعه');
-    if (emp && empPhone === person.phone) fail('جوال صاحب العمل يجب أن يختلف عن جوالك');
     const regId = yield* nextRegId();
     const answers = cleanAnswers(prog, p.answers);
     const vol = yield DB.get('volunteers', person.nationalId);
@@ -807,7 +807,7 @@ function* apiSubmit(p) {
   const files = yield* saveQuestionFiles(prog, reg, p.files, {});
   const verified = yield* verifiedFor(p.vtoken, person.nationalId);
   yield* upsertVolunteer(person, verified);
-  const proofId = yield* keepProof(person, proof, reg.name + ' - ' + reg.regId, verified);
+  const proofId = yield* keepProof(person, proof, reg.name + ' - ' + reg.regId, verified, p.govEmployee);
   if (proofId) files.platformProof = proofId;
   reg.files = JSON.stringify(files);
   yield DB.update('regs', reg);
@@ -838,6 +838,7 @@ function* apiStatus(p) {
     roleId: r.roleId, roleTitle: r.roleTitle, guardianRequired: r.guardianRequired === YES, guardianName: r.guardianName,
     guardianPhone: maskPhone(r.guardianPhone), guardianPhoneFull: r.status === STATUS.CHANGES ? r.guardianPhone : '', guardianSignedAt: r.guardianSignedAt,
     hasPlatformProof: !!J(r.files, {}).platformProof };
+  if (r.status === STATUS.CHANGES) { const v = yield DB.get('volunteers', r.nationalId); reg.govEmployee = (v && v.govEmployee) || ''; }
   const out = { reg: reg, program: o };
   if (prog.kind === 'project') Object.assign(out, yield* volunteerProjectView(r, prog));
   return out;
@@ -923,7 +924,7 @@ function* apiResendEmployer(p) {
   const ph = digits(p.phone);
   if (ph) {
     if (!okPhone(ph)) fail('رقم الجوال غير صحيح');
-    if (ph === r.phone) fail('جوال ' + S.label + ' يجب أن يختلف عن جوالك');
+    if (kind === 'guardian' && ph === r.phone) fail('جوال ولي الأمر يجب أن يختلف عن جوالك');
     r[S.phone] = ph; r[S.token] = yield* newToken();
   }
   if (!r[S.phone]) fail('اكتب جوال ' + S.label);
@@ -968,17 +969,18 @@ function* apiResubmit(p) {
   if (person.nationalId !== r.nationalId) fail('لا يمكن تغيير رقم الهوية في التعديل');
   const prevFiles = J(r.files, {});
   const proof = yield* eligibility(p, person, !prevFiles.platformProof);
+  yield* assertContact(person);
+  if (p.govEmployee === 'نعم') yield* govCheck(person.nationalId, prog, r.roleId ? yield DB.get('roles', r.roleId) : null, r.regId, 'me');
   const minor = r.guardianRequired === YES;
   const emp = prog.employerSig && person.nationality !== 'سعودي' && !minor;
   const empPhone = digits(p.employerPhone) || r.employerPhone;
   if (emp && !r.employerSigId && !r.employerId && !okPhone(empPhone)) fail('اكتب جوال صاحب العمل');
-  if (emp && !r.employerSigId && empPhone === person.phone) fail('جوال صاحب العمل يجب أن يختلف عن جوالك');
   const answers = Object.assign(J(r.answers, {}), cleanAnswers(prog, p.answers));
   r.person = JSON.stringify(person); r.answers = JSON.stringify(answers); r.answersText = answersText(prog, answers);
   r.name = person.name; r.phone = person.phone; r.email = person.email; r.nationality = nationalityText(person);
   const rf = yield* saveQuestionFiles(prog, r, p.files, prevFiles);
   yield* upsertVolunteer(person, true);
-  const proofId = yield* keepProof(person, proof, r.name + ' - ' + r.regId, true);
+  const proofId = yield* keepProof(person, proof, r.name + ' - ' + r.regId, true, p.govEmployee);
   if (proofId) rf.platformProof = proofId;
   r.files = JSON.stringify(rf);
   const sigB64 = String(p.signature || '').split(',').pop();
@@ -1054,6 +1056,8 @@ function* apiRegDetail(p) {
     guardianLink: r.status === STATUS.GUARDIAN && r.guardianToken ? yield* signerLink(r, 'guardian') : '',
     pmBy: r.pmBy, pmAt: r.pmAt, sentAt: r.sentAt, platformStatus: r.platformStatus, code: r.code, roleId: r.roleId,
     age: ageOn(J(r.person, {}).birthDate, today()) });
+  const vol = yield DB.get('volunteers', r.nationalId);
+  o.govEmployee = vol && vol.govEmployee === YES;
   const out = { reg: o, program: publicProgram(prog, []) };
   if (r.roleId) { out.role = publicRole(yield DB.get('roles', r.roleId)); out.protection = yield* protectionStatus(r.nationalId); }
   return out;
@@ -2304,6 +2308,107 @@ const PROT = { OK: 'مستوفى', PENDING: 'بانتظار التحقق', REJEC
 const TASK = { PENDING: 'بانتظار الاعتماد', APPROVED: 'معتمدة', REJECTED: 'مرفوضة' };
 const LIVE_REG = [STATUS.GUARDIAN, STATUS.EMPLOYER, STATUS.PM, STATUS.ASSIGNED, STATUS.PENDING, STATUS.CHANGES, STATUS.APPROVED];
 
+// ===================== الموظف الحكومي: حد الساعات الشهري =====================
+/* يُقبل الموظف الحكومي، والعبرة بساعاته: لا تتجاوز ١٠٠ ساعة في الشهر الميلادي، مجموعة من كل تسجيلاته القائمة
+ * في غراس (وثيقة النطاق: «سقف لساعات المتطوع في غراس كلها لا في البرنامج وحده»). التطوع العام بلا ساعات فيُقبل دائما. */
+const GOV_MONTH_HOURS = 100;
+function monthName(k) { const m = String(k).match(/^(\d{4})-(\d{2})$/); return m ? MONTHS_AR[+m[2] - 1] + ' ' + toAr(m[1]) : ''; }
+function addMonthHours(out, k, h) { if (h > 0) out[k] = round2((out[k] || 0) + h); }
+// ساعات الدور في كل شهر { 'yyyy-mm': ساعات } بنفس حساب ساعات الدور (أول «عدد أيام الدور» من أيام المشروع)
+function roleMonthHours(prog, role) {
+  const r = publicRole(role), ss = projectSessions(prog), out = {};
+  const n = r.days > 0 ? Math.min(r.days, ss.length) : ss.length;
+  for (let i = 0; i < n; i++) addMonthHours(out, ss[i].date.slice(0, 7), r.dailyHours === 'all' ? ss[i].hours : Math.min(num(r.dailyHours), ss[i].hours));
+  if (!n && r.hours) addMonthHours(out, String(prog.startDate || today()).slice(0, 7), r.hours); // بلا جدول: كل الساعات في شهر البداية
+  return out;
+}
+// البرنامج (بلا أدوار): أيامه في كل شهر × ساعات اليوم
+function programMonthHours(prog) {
+  const out = {}, a = timeToMin(prog.timeFrom), b = timeToMin(prog.timeTo), days = prog.days || [];
+  const daily = a != null && b != null && b > a ? (b - a) / 60 : 0;
+  if (daily && prog.startDate && prog.endDate && days.length)
+    for (let d = prog.startDate, i = 0; d <= prog.endDate && i < 800; d = addDays(d, 1), i++) if (days.indexOf(DAYS[weekday(d)]) >= 0) addMonthHours(out, d.slice(0, 7), daily);
+  if (!Object.keys(out).length && num(prog.hours)) addMonthHours(out, String(prog.startDate || today()).slice(0, 7), num(prog.hours));
+  return out;
+}
+function* regMonthHours(g, progs) {
+  const prog = progs[g.programId] || (progs[g.programId] = yield* getProgram(g.programId));
+  if (!prog || prog.kind === 'general') return {};
+  if (prog.kind === 'project') { const role = g.roleId ? yield DB.get('roles', g.roleId) : null; return role ? roleMonthHours(prog, role) : {}; }
+  return programMonthHours(prog);
+}
+// أكبر تجاوز للحد بإضافة ساعات جديدة إلى ساعات المتطوع القائمة، أو null
+function* govOver(nationalId, add, exceptRegId) {
+  const regs = (yield DB.find('regs', { nationalId: nationalId })).filter(function (g) { return LIVE_REG.indexOf(g.status) >= 0 && g.regId !== exceptRegId; });
+  const have = {}, progs = {};
+  for (let i = 0; i < regs.length; i++) { const m = yield* regMonthHours(regs[i], progs); Object.keys(m).forEach(function (k) { addMonthHours(have, k, m[k]); }); }
+  let worst = null;
+  Object.keys(add).forEach(function (k) {
+    const t = round2((have[k] || 0) + add[k]);
+    if (t > GOV_MONTH_HOURS && (!worst || t > worst.hours)) worst = { month: k, hours: t, own: add[k], other: have[k] || 0 };
+  });
+  return worst;
+}
+function govOverText(w, who) {
+  const m = monthName(w.month), lim = toAr(GOV_MONTH_HOURS);
+  const you = who === 'pm' ? 'ساعات المتطوع' : 'ساعاتك';
+  if (w.other) return 'لا تتجاوز ساعات الموظف الحكومي ' + lim + ' ساعة في الشهر، ومع ' + you + ' في مشاريع أخرى تصل في ' + m + ' إلى ' + toAr(w.hours) + ' ساعة. ' + (who === 'pm' ? 'اختر دورا بساعات أقل' : 'اختر دورا بساعات أقل');
+  return 'لا تتجاوز ساعات الموظف الحكومي ' + lim + ' ساعة في الشهر، وساعات هذا الدور في ' + m + ' ' + toAr(w.own) + ' ساعة. اختر دورا بساعات أقل';
+}
+function* govCheck(nationalId, prog, role, exceptRegId, who) {
+  if (!prog || prog.kind === 'general') return;
+  const add = prog.kind === 'project' ? (role ? roleMonthHours(prog, role) : {}) : programMonthHours(prog);
+  const w = yield* govOver(nationalId, add, exceptRegId);
+  if (w) fail(govOverText(w, who), 'gov');
+}
+// للواجهة قبل الإرسال: هل يناسب الدور الموظف الحكومي مع تسجيلاته الأخرى؟
+function* apiGovCheck(p) {
+  const id = digits(p.nationalId);
+  if (!okId(id)) fail('رقم الهوية غير صحيح');
+  const n = Number((yield Cache.get('govchk_n')) || 0);
+  if (n >= CONFIG.LOOKUP_LIMIT) fail('يوجد ضغط الآن، حاول بعد قليل');
+  yield Cache.put('govchk_n', String(n + 1), 600);
+  let prog, role = null;
+  if (p.code) {
+    prog = yield* projectByInvite(p.code);
+    role = (yield* projectRoles(prog.id)).filter(function (x) { return x.id === p.roleId; })[0] || null;
+  } else prog = yield* getProgram(p.programId);
+  try { yield* govCheck(id, prog, role, '', 'me'); } catch (e) { if (e && e.code === 'gov') return { fits: false, msg: e.message }; throw e; }
+  return { fits: true };
+}
+
+// ===================== الجوال والبريد لهوية واحدة =====================
+// لا يُقبل جوال أو بريد مرتبط بهوية أخرى في سجل المتطوعين.
+// وفي البيانات القديمة التي تكرر فيها الرقم بهويتين، يبقى لأسبقهما تسجيلا.
+function* contactTaken(person) {
+  const phone = normPhone(person.phone), email = String(person.email || '').toLowerCase();
+  const vols = yield DB.all('volunteers'), out = { phone: false, email: false };
+  const mine = vols.filter(function (v) { return v.nationalId === person.nationalId; })[0];
+  vols.forEach(function (v) {
+    if (v.nationalId === person.nationalId) return;
+    if (mine && mine.created && v.created && mine.created < v.created) return; // هو الأسبق
+
+    if (phone && normPhone(v.phone) === phone) out.phone = true;
+    if (email && String(v.email || '').toLowerCase() === email) out.email = true;
+  });
+  return out;
+}
+const CONTACT_MSG = { phone: 'رقم الجوال هذا مسجل بهوية أخرى لدينا. اكتب رقم جوالك أنت', email: 'البريد الإلكتروني هذا مسجل بهوية أخرى لدينا. اكتب بريدك أنت' };
+function* assertContact(person) {
+  const t = yield* contactTaken(person);
+  if (t.phone) fail(CONTACT_MSG.phone, 'phone');
+  if (t.email) fail(CONTACT_MSG.email, 'email');
+}
+function* apiContactCheck(p) {
+  const id = digits(p.nationalId);
+  if (!okId(id)) return { phone: '', email: '' };
+  const n = Number((yield Cache.get('contact_n')) || 0);
+  if (n >= CONFIG.LOOKUP_LIMIT) return { phone: '', email: '' }; // الخادم يتحقق عند الإرسال على كل حال
+  yield Cache.put('contact_n', String(n + 1), 600);
+  const t = yield* contactTaken({ nationalId: id, phone: digits(p.phone), email: str(p.email, 120) });
+  return { phone: t.phone ? CONTACT_MSG.phone : '', email: t.email ? CONTACT_MSG.email : '' };
+}
+
 // ===================== رابط الدعوة =====================
 function* projectByInvite(code) {
   code = str(code, 40);
@@ -2323,10 +2428,12 @@ function* apiJoinInfo(p) {
     const x = publicRole(r);
     x.taken = regs.filter(function (g) { return g.roleId === r.id && LIVE_REG.indexOf(g.status) >= 0; }).length;
     x.left = Math.max(0, x.count - x.taken);
+    const mh = roleMonthHours(prog, r);
+    x.monthMax = Object.keys(mh).reduce(function (a, k) { return Math.max(a, mh[k]); }, 0);
     return x;
   });
   const s = yield* settings();
-  return { program: o, roles: roles, scheduleText: scheduleText(prog.schedule), totals: scheduleTotals(prog), open: prog.state === 'مفتوح', minorAge: s.minorAge };
+  return { program: o, roles: roles, govMonthHours: GOV_MONTH_HOURS, scheduleText: scheduleText(prog.schedule), totals: scheduleTotals(prog), open: prog.state === 'مفتوح', minorAge: s.minorAge };
 }
 
 // ===================== ورقة Data (الأكواد وبيانات الصرف) =====================
@@ -2533,6 +2640,8 @@ function* apiPmAssign(p) {
     if (num(role.count) && taken >= num(role.count)) fail('اكتمل العدد في دور «' + role.title + '»');
   }
   yield* assertProtection(r, role);
+  const vol = yield DB.get('volunteers', r.nationalId);
+  if (vol && vol.govEmployee === 'نعم') yield* govCheck(r.nationalId, prog, role, r.regId, 'pm');
   const changed = r.roleId && role.id !== r.roleId;
   r.roleId = role.id; r.roleTitle = role.title; r.status = STATUS.ASSIGNED; r.pmBy = p.who.name; r.pmAt = now(); r.updated = now();
   if (changed && r.draftId) { yield Files.del(r.draftId); r.draftId = ''; } // الميثاق يتجدد بالدور الجديد
@@ -4057,7 +4166,7 @@ route('mePhotoSave', apiMePhoto, ['platform', 'pm', 'deputy', 'programs', 'exec'
 // public: بلا دخول | مصفوفة صلاحيات: يلزم أحدها (والإدارة تملك الكل)
 const ROUTES = {
   // ——— المتطوع (المرحلة الأولى) ———
-  config: [apiConfig, 'public'], lookupStart: [apiLookupStart, 'public'], lookupVerify: [apiLookupVerify, 'public'],
+  config: [apiConfig, 'public'], lookupStart: [apiLookupStart, 'public'], govCheck: [apiGovCheck, 'public'], contactCheck: [apiContactCheck, 'public'], lookupVerify: [apiLookupVerify, 'public'],
   submit: [apiSubmit, 'public'], status: [apiStatus, 'public'], doc: [apiDoc, 'public'],
   resubmit: [apiResubmit, 'public'], resendLinks: [apiResendLinks, 'public'],
   employerView: [apiEmployerView, 'public'], employerSign: [apiEmployerSign, 'public'], resendEmployer: [apiResendEmployer, 'public'],
