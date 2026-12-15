@@ -258,6 +258,7 @@
     else if (r.status === S_.PM || r.status === S_.ASSIGNED) acts = `<button class="btn btn-ok" type="button" id="aAssign">${r.status === S_.PM ? "موافقة وتسكين" : "تحديث التسكين"}</button>${r.status === S_.ASSIGNED ? '<button class="btn btn-primary" type="button" id="aSend">أرسل للتعميد</button>' : ""}<button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
     else if (r.status === S_.GUARDIAN) acts = `<button class="btn btn-line" type="button" id="aChanges">طلب تعديل</button><span class="grow"></span><button class="btn btn-danger" type="button" id="aReject">رفض</button>`;
     if (!isAdmin()) acts = acts.replace(/<button class="btn btn-ok" type="button" id="aApprove">اعتماد<\/button>/, "");
+    if (isAdmin() && r.programId === "general" && r.status !== S_.REJECTED) acts = `<button class="btn btn-line" type="button" id="aMove">تحويل لمشروع</button>` + (acts || "");
     modal(per.name || r.name, body, acts, { extra: `<span class="st" data-s="${esc(r.status)}">${esc(r.status)}</span>` });
     $("#modalBody").addEventListener("click", onFileClick);
     if ($("#copyEmpLink")) $("#copyEmpLink").onclick = () => copyText(r.employerLink, "نُسخ رابط التوقيع");
@@ -274,8 +275,48 @@
       catch (x) { K.toast(x.message, 6000); b.disabled = false; }
     };
     if ($("#aApprove")) $("#aApprove").onclick = () => openApprove();
+    if ($("#aMove")) $("#aMove").onclick = () => openMove();
     if ($("#aChanges")) $("#aChanges").onclick = () => askText("طلب تعديل", "اكتب للمتطوع وش المطلوب تعديله. توصله الملاحظة على بريده مع رابط يرجّعه لتسجيله.", "مثال: رقم جوال صاحب العمل غير صحيح، عدّله وأعد الإرسال", "أرسل طلب التعديل", async (t) => { await call("requestChanges", { regId: r.regId, note: t }); return "أُرسل طلب التعديل"; });
     if ($("#aReject")) $("#aReject").onclick = () => askText("رفض التسجيل", "اكتب سبب الرفض. يوصل المتطوع إيميل اعتذار فيه السبب.", "سبب الرفض", "تأكيد الرفض", async (t) => { await call("reject", { regId: r.regId, reason: t }); return "رُفض التسجيل وأُبلغ المتطوع"; }, true);
+  }
+  // ——— تحويل متطوع من التطوع العام لمشروع: رابط الدعوة أو تسكين مباشر ———
+  async function openMove() {
+    const r = cur.reg, regId = r.regId;
+    modal("تحويل لمشروع", '<p class="empty">جار جلب المشاريع…</p>', null);
+    let info; try { info = await call("moveInfo", { regId }); } catch (e) { K.toast(e.message); openReg(regId); return; }
+    const ps = info.projects || [];
+    if (!ps.length) {
+      modal("تحويل لمشروع", '<p class="empty">لا توجد مشاريع معمّدة ومفتوحة للتسجيل الآن.</p>', '<button class="btn btn-ghost" type="button" id="mvBack">رجوع</button>');
+      $("#mvBack").onclick = () => openReg(regId); return;
+    }
+    const roleOpts = (p) => (p ? p.roles : []).map((x) => `<option value="${esc(x.id)}" ${x.left === 0 ? "disabled" : ""}>${esc(x.title)} — ${esc(x.kind)}${x.left == null ? "" : x.left ? " — متبقي " + toAr(x.left) : " — مكتمل"}${x.childContact ? " — مع الأطفال" : ""}</option>`).join("");
+    const first = ps.find((p) => !p.already) || ps[0];
+    modal("تحويل لمشروع", `<p style="margin:0 0 14px;color:var(--ink-2)">رشّح <strong style="font-weight:500">${esc(r.name)}</strong> لمشروع، وبياناته وإثبات المنصة تنتقل تلقائيا.</p>
+      <div class="grid">
+        <div class="field"><label for="mvProj">المشروع</label><select class="select" id="mvProj">${ps.map((p) => `<option value="${esc(p.id)}" ${p === first ? "selected" : ""} ${p.already ? "disabled" : ""}>${esc(p.name)}${p.already ? " — مسجل فيه" : ""}</option>`).join("")}</select></div>
+        <div class="field"><span class="field-label">الطريقة</span>
+          <label class="radio-line"><input type="radio" name="mvMode" value="direct" checked> أختار الدور الآن، والمتطوع يراجع الميثاق ويوقّع فقط</label>
+          <label class="radio-line"><input type="radio" name="mvMode" value="invite"> أرسل له رابط الدعوة، ويختار دوره بنفسه</label></div>
+        <div class="field" id="mvRoleBox"><label for="mvRole">الدور</label><select class="select" id="mvRole">${roleOpts(first)}</select>
+          <p class="hint">بعد توقيعه يصل طلبه لمدير المشروع كأي تسجيل في المشروع.</p></div>
+      </div>`,
+      '<button class="btn btn-ghost" type="button" id="mvBack">رجوع</button><span class="grow"></span><button class="btn btn-primary" type="button" id="mvGo">تحويل</button>');
+    const proj = () => ps.find((p) => p.id === $("#mvProj").value);
+    const mode = () => (document.querySelector('input[name="mvMode"]:checked') || {}).value;
+    $("#mvProj").onchange = () => { $("#mvRole").innerHTML = roleOpts(proj()); };
+    document.querySelectorAll('input[name="mvMode"]').forEach((el) => { el.onchange = () => { $("#mvRoleBox").hidden = mode() !== "direct"; $("#mvGo").textContent = mode() === "direct" ? "تحويل" : "أرسل الدعوة"; }; });
+    $("#mvBack").onclick = () => openReg(regId);
+    $("#mvGo").onclick = async (e) => {
+      const b = e.currentTarget, p = proj(), m = mode();
+      if (!p || p.already) { K.toast("اختر مشروعا"); return; }
+      if (m === "direct" && !$("#mvRole").value) { K.toast("اختر الدور"); return; }
+      b.disabled = true;
+      try {
+        const x = await call("moveToProject", { regId, projectId: p.id, mode: m, roleId: m === "direct" ? $("#mvRole").value : "" });
+        await afterRegChange();
+        K.toast(x.mode === "invite" ? "أُرسل رابط الدعوة للمتطوع" : `حُوّل إلى «${p.name}» بدور «${x.roleTitle}» برقم ${x.regId}، ووصله رابط ليراجع الميثاق ويوقّع`, 6000);
+      } catch (x) { K.toast(x.message, 6000); b.disabled = false; }
+    };
   }
   // الدور ومتطلبات الحماية في نافذة التسجيل (المشاريع)
   function regRoleSection(r, d) {
@@ -438,7 +479,7 @@
   }
   // ——— المشروع (المرحلة الثانية): نفس المحرر مع ساعات الأيام والأدوار والنطاق الجغرافي ———
   let PJ = null; // { g: رد projectGet أو null, back, saved }
-  const ROLE_DEF = () => ({ title: "", count: "", dailyHours: "all", days: "", hours: "", tasks: "", transport: "", meal: "", costBasis: "day", childContact: false, hourRate: "" });
+  const ROLE_DEF = () => ({ title: "", count: "", dailyHours: "all", days: "", hours: "", tasks: "", transport: "", meal: "", costBasis: "day", childContact: false, hourRate: "", kind: "ميداني" });
   const ROLE_TASKS_PH = "مثال: استقبال الأطفال عند الوصول وتسجيل حضورهم، وتقسيمهم إلى مجموعات، وتنفيذ فقرات البرنامج اليومية وفق الدليل، ومتابعة سلامتهم أثناء الأنشطة، وتسليمهم لأولياء أمورهم في نهاية اليوم، ورفع ملاحظة يومية لمدير المشروع.";
   const policy = () => ((PJ && PJ.g && PJ.g.policy) || (PJ && PJ.policy) || {});
   const rolePolicy = () => policy().rolePolicy || {};
@@ -520,6 +561,7 @@
   const basisText = (b) => (COST_BASIS.find((x) => x[0] === b) || COST_BASIS[0])[1];
   function roleSummaryLine(r) {
     const c = roleCost(r), bits = [];
+    bits.push(r.kind || "ميداني");
     bits.push(toAr(wholeNum(r.count) || 0) + " متطوع");
     bits.push(r.dailyHours === "all" || !r.dailyHours ? "كل ساعات البرنامج" : T.arCount(Number(r.dailyHours), T.W_HOUR) + " في اليوم");
     if (c.days) bits.push(toAr(c.days) + (c.days > 2 && c.days < 11 ? " أيام" : " يوما"));
@@ -549,6 +591,7 @@
         ${fld("rln" + i, "اسم الدور", `<input class="input" id="rln${i}" data-rl="title" data-i="${i}" placeholder="مثل: ميسّر" value="${esc(r.title)}">`)}
         ${fld("rlc" + i, "عدد المتطوعين", `<input class="input" id="rlc${i}" data-rl="count" data-i="${i}" data-int="1" inputmode="numeric" dir="ltr" value="${esc(r.count)}" placeholder="مثل: ١٠">`)}
         ${fld("rlh" + i, "ساعات الدور في اليوم", `<select class="select" id="rlh${i}" data-rl="dailyHours" data-i="${i}">${hOpts}</select>`, maxDay ? "" : "حدد أيام الدوام وساعاتها أعلاه لتظهر الخيارات")}
+        ${fld("rlq" + i, "نوع الفرصة", `<select class="select" id="rlq${i}" data-rl="kind" data-i="${i}">${["ميداني", "إداري"].map((v) => `<option ${(r.kind || "ميداني") === v ? "selected" : ""}>${v}</option>`).join("")}</select>`, "يحدد نص «مهام العمل التطوعي» في الميثاق")}
         ${fld("rld" + i, "عدد أيام الدور", `<input class="input" id="rld${i}" data-rl="days" data-i="${i}" data-int="1" inputmode="numeric" dir="ltr" value="${esc(r.days === "" || r.days == null ? (ss.length || "") : r.days)}">`, ss.length ? `من ١ إلى ${toAr(ss.length)} (أيام الدوام في المشروع)` : "")}
       </div>
       ${costs}

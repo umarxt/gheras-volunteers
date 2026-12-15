@@ -463,6 +463,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .grid-3 { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .field { display: grid; gap: 8px; min-width: 0; }
 .field > label, .field-label { font-size: 15px; color: var(--ink-2); }
+.radio-line { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; cursor: pointer; font-size: 15px; }
+.radio-line input { accent-color: var(--teal); width: 18px; height: 18px; }
 .req { color: var(--danger); margin-inline-start: 2px; }
 .input, .textarea {
   width: 100%; background: var(--field); border: 1px solid var(--line-soft); border-radius: var(--radius-md);

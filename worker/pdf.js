@@ -1,8 +1,8 @@
 // توليد PDF الميثاق داخل الـ Worker: الكليشة خلفية لكل صفحة، والنص العربي من اليمين لليسار،
 // والتواقيع والختم صورا تحت الفقرة التي ورد فيها مكانها.
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { shape, visualChars } from './arabic.js';
+import { shape, visualChars, visual } from './arabic.js';
 import FONT from './din-next-arabic.bin';
 
 const W = 595.28, H = 841.89, MM = 72 / 25.4;
@@ -10,6 +10,18 @@ const W = 595.28, H = 841.89, MM = 72 / 25.4;
 function b64ToBytes(b64) { const s = atob(String(b64).split(',').pop()); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 function bytesToB64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 const isPng = function (u) { return u[0] === 0x89 && u[1] === 0x50; };
+
+/* شروط في نص الميثاق: [if=مفتاح]…[/if] يظهر إن كان للمفتاح قيمة (غير «لا»)، و[if!=مفتاح]…[/if] عكسه.
+ * نفس المنطق في public/api.js (applyIf) لمعاينة الميثاق في الصفحة. */
+export function applyIf(text, map) {
+  const on = function (k) { const v = map[String(k).trim().replace(/\s+/g, '_')]; return v != null && String(v).trim() !== '' && String(v).trim() !== 'لا'; };
+  for (let i = 0; i < 6; i++) {
+    const t = text.replace(/\[if(!?)=([^\]\n]+)\]((?:(?!\[if!?=)[\s\S])*?)\[\/if\]/g, function (a, neg, k, body) { return on(k) !== !!neg ? body : ''; });
+    if (t === text) break;
+    text = t;
+  }
+  return text.replace(/\n{3,}/g, '\n\n');
+}
 
 /* job: { text, map: {مفتاح: قيمة}, images: { مفتاح: { b64, w, h } }, append: [{ key, text }],
  *        letterhead: { b64, mime } | null, layout: { top, bottom, side, size } (ملم ونقاط) }
@@ -54,9 +66,9 @@ export async function renderCharter(job) {
 
   // ——— النص: وسوم تنسيق بسيطة ———
   // [b] عريض، [u] تسطير، [size=18] الحجم بالنقطة، [color=#1C437D] اللون، وللفقرة: [center] [left] [right] [justify]
-  let text = String(job.text || '').replace(/\r\n?/g, '\n');
-  (job.append || []).forEach(function (a) { if (text.indexOf('{' + a.key + '}') < 0) text += '\n\n' + a.text; });
   const map = job.map || {};
+  let text = applyIf(String(job.text || '').replace(/\r\n?/g, '\n'), map);
+  (job.append || []).forEach(function (a) { if (text.indexOf('{' + a.key + '}') < 0) text += '\n\n' + a.text; });
   const imgKeys = Object.keys(job.images || {});
   const fill = function (t) { return t.replace(/\{([^{}\n]{1,60})\}/g, function (all, k) { k = k.trim(); return imgKeys.indexOf(k) >= 0 ? all : (map[k] == null ? '' : String(map[k])); }); };
   const hex = function (h) { const m = /^#?([0-9a-f]{6})$/i.exec(String(h || '').trim()); if (!m) return null; const n = parseInt(m[1], 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
@@ -83,8 +95,115 @@ export async function renderCharter(job) {
   }
   const spaceW = function (sz) { return font.widthOfTextAtSize(' ', sz); };
 
-  const paras = text.split('\n');
+  // ——— الجداول: [table] … [/table] ———
+  // كل سطر صف، والخلايا بينها «|»، والخلايا الفردية (١، ٣) عناوين مظللة. [head] صف عنوان مظلل بعرض الجدول.
+  // [side=عنوان] … [/side] مجموعة صفوف بعنوان عمودي على اليمين. [br] سطر جديد داخل الخلية، وصور التواقيع {…} داخل الخلايا.
+  const NAVY = rgb(0.11, 0.26, 0.49), SHADE = rgb(0.925, 0.93, 0.945);
+  const csz = Math.max(9, size - 1.5), clh = csz * 1.55, pad = 5, SW = 30, MINH = 26;
+  const ratios = function (n) { return n === 1 ? [1] : n === 2 ? [0.2, 0.8] : n === 3 ? [0.2, 0.4, 0.4] : n === 4 ? [0.2, 0.3, 0.2, 0.3] : Array(n).fill(1 / n); };
+  const wrap = function (t, sz, w) {
+    const out = [];
+    t.split('[br]').forEach(function (part) {
+      const words = part.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      let line = '';
+      words.forEach(function (wd) {
+        const cand = line ? line + ' ' + wd : wd;
+        if (line && font.widthOfTextAtSize(shape(cand), sz) > w) { out.push(line); line = wd; } else line = cand;
+      });
+      if (line || !out.length) out.push(line);
+    });
+    return out.map(function (l) { return visual(shape(l)); });
+  };
+  async function measureRow(row, tw) {
+    let rs = ratios(row.cells.length);
+    if (row.w && row.w.length === row.cells.length) { const sum = row.w.reduce(function (a, b) { return a + b; }, 0); rs = row.w.map(function (v) { return v / sum; }); }
+    row.ws = rs.map(function (r) { return r * tw; });
+    row.parts = [];
+    let hmax = MINH;
+    for (let i = 0; i < row.cells.length; i++) {
+      const picks = [];
+      const t = fill(row.cells[i].replace(/\{([^{}\n]{1,60})\}/g, function (all, k) { k = k.trim(); if (imgKeys.indexOf(k) >= 0) { picks.push(k); return ''; } return all; }));
+      const ims = [];
+      for (let k = 0; k < picks.length; k++) { const im = await image(picks[k]); if (im) ims.push(im); }
+      const lines = t.trim() ? wrap(t, csz, row.ws[i] - pad * 2) : [];
+      const imH = ims.length ? 46 : 0;
+      const hh = lines.length * clh + imH + pad * 2 + (lines.length && imH ? 4 : 0);
+      row.parts.push({ lines: lines, ims: ims, imH: imH, multi: lines.length > 1 || /\[br\]/.test(row.cells[i]) });
+      hmax = Math.max(hmax, hh);
+    }
+    row.h = hmax;
+  }
+  function drawSide(label, yTop, yBot) {
+    const x = W - side - SW;
+    page.drawRectangle({ x: x, y: yBot, width: SW, height: yTop - yBot, borderColor: NAVY, borderWidth: 0.8 });
+    if (!label) return;
+    const s = visual(shape(label)), sz = Math.min(size + 1, 15), tw = font.widthOfTextAtSize(s, sz);
+    const cx = x + SW / 2 + sz * 0.36, cy = (yTop + yBot) / 2 - tw / 2;
+    page.drawText(s, { x: cx, y: cy, size: sz, font: font, color: NAVY, rotate: degrees(90) });
+    page.drawText(s, { x: cx, y: cy + 0.4, size: sz, font: font, color: NAVY, rotate: degrees(90) });
+  }
+  function drawRow(row, xr) {
+    let x = xr;
+    row.parts.forEach(function (pt, i) {
+      const cw = row.ws[i]; x -= cw;
+      const shaded = row.head || (row.cells.length > 1 && i % 2 === 0);
+      page.drawRectangle({ x: x, y: y - row.h, width: cw, height: row.h, color: shaded ? SHADE : undefined, borderColor: NAVY, borderWidth: 0.8 });
+      const contentH = pt.lines.length * clh + pt.imH + (pt.lines.length && pt.imH ? 4 : 0);
+      let top = y - (row.h - contentH) / 2;
+      const center = row.head || !pt.multi;
+      pt.lines.forEach(function (s) {
+        const w = font.widthOfTextAtSize(s, csz), bx = center ? x + (cw - w) / 2 : x + cw - pad - w, by = top - clh * 0.74;
+        page.drawText(s, { x: bx, y: by, size: csz, font: font, color: BASE });
+        if (row.head || shaded) page.drawText(s, { x: bx + 0.3, y: by, size: csz, font: font, color: BASE });
+        top -= clh;
+      });
+      if (pt.ims.length) {
+        if (pt.lines.length) top -= 4;
+        const avail = cw - pad * 2;
+        let sc = pt.ims.map(function (m) { return Math.min(1, pt.imH / m.h); });
+        let tot = pt.ims.reduce(function (a, m, k) { return a + m.w * sc[k] + (k ? 6 : 0); }, 0);
+        if (tot > avail) { const f = avail / tot; sc = sc.map(function (v) { return v * f; }); tot = avail; }
+        let ix = x + (cw + tot) / 2;
+        pt.ims.forEach(function (m, k) { const w = m.w * sc[k], hh = m.h * sc[k]; ix -= w; page.drawImage(m.e, { x: ix, y: top - (pt.imH + hh) / 2, width: w, height: hh }); ix -= 6; });
+      }
+    });
+  }
+  async function drawTable(src) {
+    const groups = []; let g = null;
+    src.split('\n').forEach(function (ln) {
+      ln = ln.trim(); if (!ln) return;
+      let m;
+      if ((m = /^\[side=([^\]]*)\]$/.exec(ln))) { g = { label: fill(m[1]).trim(), rows: [] }; groups.push(g); return; }
+      if (ln === '[/side]') { g = null; return; }
+      // [w=20,30,20,30] عرض الخلايا بالنسبة، قبل [head] أو الخلايا
+      let w = null; const wm = /^\[w=([\d.,\s]+)\]/.exec(ln);
+      if (wm) { w = wm[1].split(',').map(Number).filter(function (v) { return v > 0; }); ln = ln.slice(wm[0].length).trim(); }
+      const head = /^\[head\]/.test(ln);
+      const row = { head: head, w: w, cells: ln.replace(/^\[head\]/, '').split('|').map(function (c) { return c.trim(); }) };
+      if (g) g.rows.push(row); else groups.push({ label: null, rows: [row] });
+    });
+    for (let gi = 0; gi < groups.length; gi++) {
+      const gr = groups[gi], hasSide = gr.label != null, tw = maxW - (hasSide ? SW : 0), xr = W - side - (hasSide ? SW : 0);
+      for (let k = 0; k < gr.rows.length; k++) await measureRow(gr.rows[k], tw);
+      const total = gr.rows.reduce(function (a, r) { return a + r.h; }, 0);
+      if (total <= H - top - bottom) ensure(total);
+      let segTop = y;
+      gr.rows.forEach(function (row) {
+        if (y - row.h < bottom) { if (hasSide && segTop > y) drawSide(gr.label, segTop, y); newPage(); segTop = y; }
+        drawRow(row, xr); y -= row.h;
+      });
+      if (hasSide && segTop > y) drawSide(gr.label, segTop, y);
+    }
+    y -= 12;
+  }
+
+  const blocks = [];
+  text.split(/\[table\]([\s\S]*?)\[\/table\]/).forEach(function (seg, i) { blocks.push(i % 2 ? { table: seg } : { paras: seg.replace(/^\n+|\n+$/g, '').split('\n') }); });
   let first = true;
+  for (let bi = 0; bi < blocks.length; bi++) {
+  if (blocks[bi].table != null) { await drawTable(blocks[bi].table); first = false; continue; }
+  const paras = blocks[bi].paras;
+  if (paras.length === 1 && !paras[0].trim()) continue;
   for (let pi = 0; pi < paras.length; pi++) {
     const pr = parse(paras[pi]);
     const picks = [];
@@ -164,6 +283,7 @@ export async function renderCharter(job) {
         y -= rowH;
       }
     }
+  }
   }
   return bytesToB64(await pdf.save());
 }

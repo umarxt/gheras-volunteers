@@ -431,22 +431,50 @@
   }
 
   // ٤) الميثاق
-  function charterHtml(p) { return charterFor(S.person, p, S.mode === "edit" ? S.regId : "يصدر بعد الإرسال", { role: curRole(), scheduleText: S.schedText || (S.join && S.join.scheduleText) || "", guardianName: isMinor() ? S.guardianName : "" }); }
+  function charterHtml(p) { return charterFor(S.person, p, S.mode === "edit" ? S.regId : "يصدر بعد الإرسال", { role: curRole(), scheduleText: S.schedText || (S.join && S.join.scheduleText) || "", guardianName: isMinor() ? S.guardianName : "", guardianPhone: isMinor() ? S.guardianPhone : "", employerRequired: needsEmployer(), employerPhone: S.employerPhone || "" }); }
   function charterFor(person, p, regId, extra) {
     const map = T.placeholderMap(person, p, Object.assign({ regId }, extra || {}), null);
     const raw = p.charterText || "";
     if (!raw.trim()) return `<h3>ميثاق التطوع — ${esc(p.name)}</h3><p>يلتزم المتطوع بأنظمة جمعية غراس لتنمية الطفل وقيمها، والمحافظة على سلامة الأطفال وخصوصيتهم، والحضور في المواعيد المحددة.</p>`;
-    const lines = raw.split("\n");
-    return lines.map((line, i) => {
-      const html = esc(line).replace(/\{([^{}\n]{1,40})\}/g, (a, k) => {
-        k = T.phKey(k);
-        if (T.IMAGE_KEYS.includes(k)) return "";
-        const v = map[k];
-        return v ? `<mark>${esc(v)}</mark>` : "";
+    const strip = (s) => s.replace(/\[\/?(b|u|center|left|right|justify)\]|\[(size|color)=[^\]]*\]|\[\/(size|color)\]/g, "");
+    const fillH = (s) => esc(strip(s)).replace(/\{([^{}\n]{1,40})\}/g, (a, k) => {
+      k = T.phKey(k);
+      if (T.IMAGE_KEYS.includes(k)) return `<span class="sig-slot">${k === "الختم" ? "" : "يظهر التوقيع هنا"}</span>`;
+      const v = map[k];
+      return v ? `<mark>${esc(v)}</mark>` : "";
+    }).replace(/\[br\]/g, "<br>");
+    // [table] … [/table] — نفس صيغة worker/pdf.js: الخلايا بينها «|»، [head] صف عنوان، [side=…] عنوان عمودي
+    const SPAN = { 1: [4], 2: [1, 3], 3: [1, 1, 2], 4: [1, 1, 1, 1] };
+    const tableHtml = (src) => {
+      const groups = []; let g = null;
+      src.split("\n").forEach((ln) => {
+        ln = ln.trim(); if (!ln) return;
+        const m = /^\[side=([^\]]*)\]$/.exec(ln);
+        if (m) { g = { label: m[1], rows: [] }; groups.push(g); return; }
+        if (ln === "[/side]") { g = null; return; }
+        ln = ln.replace(/^\[w=[\d.,\s]+\]/, "").trim();
+        const head = /^\[head\]/.test(ln), row = { head, cells: ln.replace(/^\[head\]/, "").split("|").map((c) => c.trim()) };
+        if (g) g.rows.push(row); else groups.push({ label: null, rows: [row] });
       });
-      if (!line.trim()) return "";
-      return i === 0 ? `<h3>${html}</h3>` : `<p>${html}</p>`;
-    }).join("");
+      // على الجوال: الصف ذو الخانات الأربع يصير صفين (عنوان وقيمة لكل منهما)
+      if (window.innerWidth < 600) groups.forEach((gr) => { gr.rows = gr.rows.flatMap((row) => row.cells.length === 4 ? [{ head: row.head, cells: row.cells.slice(0, 2) }, { head: row.head, cells: row.cells.slice(2) }] : [row]); });
+      const side = groups.some((x) => x.label != null);
+      const rows = groups.map((gr) => gr.rows.map((row, ri) => {
+        const n = row.cells.length, sp = SPAN[n] || row.cells.map(() => 1);
+        const lead = side && ri === 0 ? (gr.label != null ? `<th class="side" rowspan="${gr.rows.length}" scope="rowgroup"><span>${esc(gr.label)}</span></th>` : `<td rowspan="${gr.rows.length}" style="border:0"></td>`) : "";
+        return `<tr>${lead}${row.cells.map((c, i) => `<td colspan="${sp[i] || 1}" class="${row.head ? "head" : n > 1 && i % 2 === 0 ? "lbl" : ""}${/\[br\]/.test(c) || c.length > 90 ? " long" : ""}">${fillH(c)}</td>`).join("")}</tr>`;
+      }).join("")).join("");
+      return `<table class="ch-table">${side ? '<col style="width:34px">' : ""}<col><col><col><col><tbody>${rows}</tbody></table>`;
+    };
+    const out = []; let first = true;
+    T.applyIf(raw.replace(/\r\n?/g, "\n"), map).split(/\[table\]([\s\S]*?)\[\/table\]/).forEach((seg, i) => {
+      if (i % 2) { out.push(tableHtml(seg)); first = false; return; }
+      seg.split("\n").forEach((line) => {
+        if (!line.trim()) return;
+        out.push(first ? `<h3>${fillH(line)}</h3>` : `<p>${fillH(line)}</p>`); first = false;
+      });
+    });
+    return out.join("");
   }
   function stepCharter(eb, n, t) {
     const p = program(), emp = needsEmployer();
@@ -818,9 +846,11 @@
       <div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>ميثاق التطوع</h1><p class="lead">السلام عليكم، طلب منك <strong style="font-weight:500">${esc(d.volunteer)}</strong> التوقيع على ميثاق التطوع في <strong style="font-weight:500">${esc(p.name || "")}</strong> لدى جمعية غراس لتنمية الطفل.</p></div></div>
       <div class="band" aria-hidden="true"></div>
       <div class="card"><h2 class="card-title">نص الميثاق</h2>
-        <div class="paper" tabindex="0" aria-label="نص الميثاق"><img class="paper-logo" src="assets/logo.png" alt="">${charterFor(d.person || {}, p, d.regId, { role: d.role, scheduleText: d.scheduleText || "", guardianName: d.guardianName || "" })}</div>
+        <div class="paper" tabindex="0" aria-label="نص الميثاق"><img class="paper-logo" src="assets/logo.png" alt="">${charterFor(d.person || {}, p, d.regId, { role: d.role, scheduleText: d.scheduleText || "", guardianName: d.guardianName || "", created: d.created, employerRequired: d.employerRequired, employerPhone: G ? "" : d.signerPhone, guardianPhone: G ? d.signerPhone : "" })}</div>
         <p class="read-more">الأجزاء المظللة بيانات المتطوع كما أدخلها.</p></div>
       <div class="card"><h2 class="card-title">توقيعك</h2><div class="grid">
+        ${G ? "" : `${field("eName", "اسم صاحب العمل أو المنشأة", input("eName", "", 'autocomplete="organization" maxlength="120"'), true)}
+        ${field("eIdNo", "رقم الهوية أو السجل التجاري", input("eIdNo", "", 'inputmode="numeric" dir="ltr" maxlength="10" placeholder="10 أرقام" autocomplete="off"'), true, "يظهر في قسم صاحب العمل في الميثاق.")}`}
         <label class="agree" id="eAgreeBox"><input type="checkbox" id="eAgree"><span class="box" aria-hidden="true">${ic.tick}</span><span>${G ? `بصفتي ولي أمر ${esc(d.volunteer)}، اطلعت على الميثاق وأوافق على تطوعه في هذا المشروع.` : `اطلعت على الميثاق، وأوافق على تطوع ${esc(d.volunteer)} في هذا البرنامج.`}</span></label>
         <div class="sigpad" id="eSig"></div>
         <button class="btn btn-ok" type="button" id="eGo">أوقّع وأوافق</button>
@@ -828,12 +858,19 @@
     const epad = SignPad($("#eSig"));
     $("#eAgree").onchange = (e) => { $("#eAgreeBox").classList.toggle("checked", e.target.checked); $("#eAgreeBox").classList.remove("bad"); };
     $("#eGo").onclick = async (e) => {
+      let signerName = "", signerIdNo = "";
+      if (!G) {
+        signerName = $("#eName").value.trim(); signerIdNo = T.toEn($("#eIdNo").value).replace(/\D/g, "");
+        err("eName", signerName.length >= 2 ? "" : "اكتب اسم صاحب العمل أو المنشأة");
+        err("eIdNo", /^\d{10}$/.test(signerIdNo) ? "" : "رقم الهوية أو السجل ١٠ أرقام");
+        if (signerName.length < 2 || !/^\d{10}$/.test(signerIdNo)) { const f = $(signerName.length < 2 ? "#eName" : "#eIdNo"); f.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => f.focus({ preventScroll: true }), 300); return; }
+      }
       if (!$("#eAgree").checked) { $("#eAgreeBox").classList.add("bad"); K.toast("أكّد موافقتك"); return; }
       if (epad.isEmpty()) { $("#eSig").classList.add("bad"); K.toast("وقّع في الخانة"); return; }
       e.currentTarget.disabled = true;
       K.courier.start("جار إرسال توقيعك…"); K.courier.creep(5, 90);
       try {
-        await T.call("employerSign", { etoken, signature: epad.toDataURL() });
+        await T.call("employerSign", { etoken, signature: epad.toDataURL(), signerName, signerIdNo });
         await K.courier.finish("وصل توقيعك"); await K.courier.hide();
         host.innerHTML = `<div class="wrap step"><div class="step-hero"><div><p class="eyebrow">توقيع ${esc(L)}</p><h1>شكرا لك</h1><p class="lead">وصل توقيعك، وانتقل طلب ${esc(d.volunteer)} ${d.role ? "إلى مدير المشروع" : "إلى المشرف للاعتماد"}، ولا يلزمك أي إجراء آخر.</p></div></div></div>`;
         $("#progressFill").style.width = "100%"; window.scrollTo(0, 0);

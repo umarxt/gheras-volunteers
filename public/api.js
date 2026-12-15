@@ -39,6 +39,7 @@
     ["التسجيل", ["رقم_التسجيل", "تاريخ_التسجيل", "التاريخ"]],
     ["الاعتماد", ["اسم_المشرف", "صفة_المشرف", "تاريخ_الاعتماد"]],
     ["المشروع والدور", ["الدور", "مهام_الدور", "ساعات_الدور", "ساعات_الأيام", "تكلفة_النقل", "تكلفة_الإعاشة", "التعامل_مع_الأطفال", "أجر_الساعة", "كود_المتطوع", "ولي_الأمر"]],
+    ["نموذج الميثاق المعتمد", ["مدير_المشروع", "نوع_الفرصة", "فترة_العمل", "ساعات_الأسبوع", "تكاليف_النقل_والإعاشة", "تاريخ_البداية_هجري", "تاريخ_التسجيل_هجري", "تاريخ_الاعتماد_هجري", "التاريخ_هجري", "اسم_صاحب_العمل", "هوية_صاحب_العمل", "جوال_صاحب_العمل", "تاريخ_توقيع_صاحب_العمل", "جوال_ولي_الأمر", "تاريخ_توقيع_ولي_الأمر"]],
     ["التواقيع (صور)", IMAGE_KEYS]
   ];
 
@@ -123,6 +124,25 @@
     if (isNaN(d)) return String(v);
     return toAr(`${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`);
   }
+  function fmtHijri(v) { // التاريخ الهجري (أم القرى) — نفس fmtHijri في worker/worker.js
+    if (!v) return "";
+    const d = v instanceof Date ? v : new Date(String(v).length <= 10 ? v + "T12:00:00" : String(v).replace(" ", "T"));
+    if (isNaN(d)) return String(v);
+    try {
+      const g = {}; new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).forEach((x) => { g[x.type] = x.value; });
+      return g.year ? toAr(`${pad(+g.day)}/${pad(+g.month)}/${parseInt(g.year, 10)}`) + " هـ" : fmtDate(v);
+    } catch (e) { return fmtDate(v); }
+  }
+  // شروط الميثاق [if=مفتاح]…[/if] — نفس applyIf في worker/pdf.js
+  function applyIf(text, map) {
+    const on = (k) => { const v = map[String(k).trim().replace(/\s+/g, "_")]; return v != null && String(v).trim() !== "" && String(v).trim() !== "لا"; };
+    for (let i = 0; i < 6; i++) {
+      const t = text.replace(/\[if(!?)=([^\]\n]+)\]((?:(?!\[if!?=)[\s\S])*?)\[\/if\]/g, (a, neg, k, body) => (on(k) !== !!neg ? body : ""));
+      if (t === text) break;
+      text = t;
+    }
+    return text.replace(/\n{3,}/g, "\n\n");
+  }
   function fmtTime(v) { // 16:30 → ٤:٣٠ م
     if (!v) return "";
     const [h, m] = String(v).split(":").map(Number);
@@ -168,7 +188,32 @@
       m["التعامل_مع_الأطفال"] = role.childContact ? "نعم" : "لا";
       m["أجر_الساعة"] = money(role.hourRate);
       m["ساعات_الأيام"] = reg.scheduleText || "";
+      const cost = [];
+      if (Number(role.transport)) cost.push("نقل " + money(role.transport) + basis);
+      if (Number(role.meal)) cost.push("إعاشة " + money(role.meal) + basis);
+      m["تكاليف_النقل_والإعاشة"] = cost.join("، ") || "بلا تكاليف";
     }
+    // نموذج الميثاق المعتمد — نفس placeholderMap في worker/worker.js
+    const kind = role && role.kind === "إداري" ? "إداري" : "ميداني";
+    m["نوع_الفرصة"] = kind;
+    m["إداري"] = kind === "إداري" ? "نعم" : "";
+    m["ميداني"] = kind === "ميداني" ? "نعم" : "";
+    m["غير_سعودي"] = person.nationality && person.nationality !== "سعودي" ? "نعم" : "";
+    m["صاحب_العمل_مطلوب"] = reg.employerRequired ? "نعم" : "";
+    m["مدير_المشروع"] = program.managerName || "";
+    m["فترة_العمل"] = program.workPeriod || "";
+    const wk = role ? role.weekHours : program.kind !== "project" ? program.weekHours : 0;
+    m["ساعات_الأسبوع"] = wk ? toAr(Math.round(wk * 100) / 100) : "";
+    m["تاريخ_البداية_هجري"] = fmtHijri(program.startDate);
+    m["تاريخ_التسجيل_هجري"] = fmtHijri(reg.created || new Date());
+    m["تاريخ_الاعتماد_هجري"] = appr ? fmtHijri(appr.date || new Date()) : "";
+    m["التاريخ_هجري"] = fmtHijri(new Date());
+    m["اسم_صاحب_العمل"] = reg.employerName || "";
+    m["هوية_صاحب_العمل"] = reg.employerIdNo || "";
+    m["جوال_صاحب_العمل"] = reg.employerPhone || "";
+    m["تاريخ_توقيع_صاحب_العمل"] = "";
+    m["جوال_ولي_الأمر"] = reg.guardianPhone || "";
+    m["تاريخ_توقيع_ولي_الأمر"] = "";
     (program.extras || []).forEach((x) => { if (x && x.k) m[phKey(x.k)] = x.v || ""; });
     return m;
   }
@@ -354,5 +399,5 @@
   }
 
 
-  window.TG = { API, NATIONALITIES, FIELDS, PLATFORM_OPTS, LIMITS, splitPeriods, ageParts, arCount, ageSentence, W_AM, W_HOUR, maskEmail, maskPhone, loadXlsx, IMPORT_COLUMNS, normalizeImported, isoDate, STATUS, DAYS, PERSON_FIELDS, IMAGE_KEYS, PLACEHOLDERS, call, toAr, toEn, esc, fmtDate, fmtTime, programTime, nationalityText, isSaudi, placeholderMap, COST_BASIS_TEXT, fillText, phKey, readAsDataURL, compressImage, transparentPng, packFile, b64ToBlob, dataToB64, loadPdfLib, mergePdf };
+  window.TG = { API, NATIONALITIES, FIELDS, PLATFORM_OPTS, LIMITS, splitPeriods, ageParts, arCount, ageSentence, W_AM, W_HOUR, maskEmail, maskPhone, loadXlsx, IMPORT_COLUMNS, normalizeImported, isoDate, STATUS, DAYS, PERSON_FIELDS, IMAGE_KEYS, PLACEHOLDERS, call, toAr, toEn, esc, fmtDate, fmtHijri, applyIf, fmtTime, programTime, nationalityText, isSaudi, placeholderMap, COST_BASIS_TEXT, fillText, phKey, readAsDataURL, compressImage, transparentPng, packFile, b64ToBlob, dataToB64, loadPdfLib, mergePdf };
 })();

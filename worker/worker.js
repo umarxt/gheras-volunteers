@@ -169,6 +169,19 @@ function fmtDate(v) {
   const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? toAr(m[3] + '/' + m[2] + '/' + m[1]) : String(v);
 }
+// التاريخ الهجري (أم القرى): ١١/٠١/١٤٤٧ هـ
+function fmtHijri(v) {
+  if (!v) return '';
+  if (typeof v === 'number') v = today(v);
+  const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(v);
+  try {
+    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)));
+    const g = {}; parts.forEach(function (x) { g[x.type] = x.value; });
+    if (!g.year) return fmtDate(v);
+    return toAr(pad2(+g.day) + '/' + pad2(+g.month) + '/' + parseInt(g.year, 10)) + ' هـ';
+  } catch (e) { return fmtDate(v); }
+}
 function fmtTime(v) {
   if (!v) return '';
   const p = String(v).split(':'), hh = Number(p[0]), mm = Number(p[1] || 0);
@@ -243,7 +256,8 @@ const TABLES = {
     ['guardianSignedAt', 'تاريخ توقيع ولي الأمر'], ['guardianWaStatus', 'حالة واتساب ولي الأمر'],
     ['pmBy', 'وافق مدير المشروع'], ['pmAt', 'تاريخ موافقة مدير المشروع'], ['sentAt', 'تاريخ الإرسال للإدارة'],
     ['platformStatus', 'حالة المنصة الوطنية'], ['platformUpdated', 'تحديث حالة المنصة'], ['endedAt', 'تاريخ الانتهاء'],
-    ['teamId', 'الفريق التطوعي (لاحقا)'], ['code', 'كود المتطوع']
+    ['teamId', 'الفريق التطوعي (لاحقا)'], ['code', 'كود المتطوع'],
+    ['employerName', 'اسم صاحب العمل'], ['employerIdNo', 'هوية أو سجل صاحب العمل']
   ] },
   programs: { name: 'البرامج', pk: 'id', cols: [
     ['id', 'المعرف'], ['order', 'الترتيب'], ['state', 'الحالة'], ['kind', 'النوع'], ['name', 'الاسم'], ['desc', 'الوصف'],
@@ -282,7 +296,7 @@ const TABLES = {
   roles: { name: 'الأدوار', pk: 'id', cols: [
     ['id', 'المعرف'], ['projectId', 'المشروع'], ['order', 'الترتيب'], ['title', 'الدور'], ['count', 'العدد'], ['hours', 'الساعات خلال البرنامج'],
     ['tasks', 'المهام'], ['transport', 'تكلفة النقل'], ['meal', 'تكلفة الإعاشة'], ['costBasis', 'أساس التكلفة'], ['childContact', 'تعامل مباشر مع الأطفال'],
-    ['updated', 'آخر تحديث'], ['hourRate', 'أجر الساعة'], ['dailyHours', 'ساعات الدور في اليوم'], ['days', 'عدد أيام الدور']
+    ['updated', 'آخر تحديث'], ['hourRate', 'أجر الساعة'], ['dailyHours', 'ساعات الدور في اليوم'], ['days', 'عدد أيام الدور'], ['kind', 'نوع الفرصة']
   ] },
   tasks: { name: 'المهام الطارئة', pk: 'id', cols: [
     ['id', 'المعرف'], ['projectId', 'المشروع'], ['title', 'المهمة'], ['date', 'التاريخ'], ['timeFrom', 'من'], ['timeTo', 'إلى'], ['hours', 'الساعات'],
@@ -649,6 +663,18 @@ const MIGRATIONS = [
     if (dirty.length) yield DB.save('programs', dirty);
     if (!(yield DB.all('protReqs')).length) yield* seedProtReqs();
     yield* seedApprovers();
+  }],
+  ['v4-charter-form', function* () {
+    // نموذج الميثاق المعتمد من الجمعية يصبح الميثاق الافتراضي (البرامج التي اختارت ميثاقا آخر تبقى عليه)
+    const name = 'ميثاق التطوع المعتمد';
+    let c = (yield DB.all('charters')).filter(function (x) { return x.name === name; })[0];
+    if (!c) {
+      c = Object.assign(blankRow('charters'), { id: yield* newId('c'), name: name, text: CF_CHARTER, vars: '{}', created: now(), createdBy: 'النظام', active: YES });
+      if ('updated' in c) c.updated = now();
+      yield DB.insert('charters', c);
+    }
+    yield KV.set('DEFAULT_CHARTER', c.id);
+    yield Cache.del('default_text');
   }]
 ];
 const COUNTED = ['regs', 'programs', 'volunteers', 'supervisors'];
@@ -875,12 +901,14 @@ function* apiEmployerView(p) {
   const prog = (yield* getProgram(r.programId)) || { name: r.programName, questions: [] };
   const o = publicProgram(prog, []); delete o.platform; delete o.questions;
   if (!o.charterText) o.charterText = yield* defaultText();
+  o.managerName = (yield* withManager(Object.assign({}, prog))).managerName;
   const per = J(r.person, {});
-  const out = { signed: !!r[S.sig], volunteer: r.name, regId: r.regId, program: o, signer: x.kind, signerLabel: S.label,
+  const out = { signed: !!r[S.sig], volunteer: r.name, regId: r.regId, program: o, signer: x.kind, signerLabel: S.label, created: r.created,
+    employerRequired: r.employerRequired === YES, signerPhone: r[S.phone] || '',
     person: { name: per.name, nationalId: per.nationalId, nationality: per.nationality, nationalityName: per.nationalityName, gender: per.gender, birthDate: per.birthDate,
       phone: per.phone, email: per.email, city: per.city, district: per.district, qualification: per.qualification, major: per.major, employer: per.employer, jobTitle: per.jobTitle } };
-  if (prog.kind === 'project' && r.roleId) { out.role = publicRole(yield DB.get('roles', r.roleId)); out.scheduleText = scheduleText(prog.schedule); }
-  if (x.kind === 'guardian') out.guardianName = r.guardianName;
+  if (prog.kind === 'project' && r.roleId) { const rl = yield DB.get('roles', r.roleId); out.role = publicRole(rl); if (out.role) out.role.weekHours = round2(roleWeekHours(prog, rl)); out.scheduleText = scheduleText(prog.schedule); }
+  if (r.guardianRequired === YES) out.guardianName = r.guardianName;
   return out;
 }
 function* apiEmployerSign(p) {
@@ -892,6 +920,13 @@ function* apiEmployerSign(p) {
     const x = yield* regBySignerToken(p.etoken); r = x.r; kind = x.kind; S = SIGNERS[kind];
     if (r[S.sig]) fail('سبق التوقيع على هذا الميثاق');
     if (r.status !== S.status) fail('هذا الطلب لم يعد بانتظار توقيعك');
+    if (kind === 'employer') {
+      // بيانات صاحب العمل في الميثاق
+      const en = str(p.signerName, 120), eid = digits(p.signerIdNo);
+      if (en.length < 2) fail('اكتب اسم صاحب العمل أو المنشأة', 'signerName');
+      if (!/^\d{10}$/.test(eid)) fail('رقم الهوية أو السجل ١٠ أرقام', 'signerIdNo');
+      r.employerName = en; r.employerIdNo = eid;
+    }
     r[S.sig] = yield Files.put(S.folder, 'توقيع ' + S.label + ' - ' + r.name + ' - ' + r.regId + '.png', 'image/png', sigB64);
     r[S.at] = now(); r.updated = now();
     r.status = yield* nextStatusAfterSign(r);
@@ -991,8 +1026,11 @@ function* apiResubmit(p) {
   if (minor && p.guardianPhone) {
     const gp = digits(p.guardianPhone);
     if (!okPhone(gp)) fail('جوال ولي الأمر غير صحيح');
-    if (!r.guardianSigId && gp !== r.guardianPhone) { r.guardianPhone = gp; r.guardianToken = yield* newToken(); }
+    if (gp === person.phone) fail('جوال ولي الأمر يجب أن يختلف عن جوالك');
+    if (!r.guardianSigId && (gp !== r.guardianPhone || !r.guardianToken)) { r.guardianPhone = gp; r.guardianToken = yield* newToken(); }
   }
+  if (minor && !r.guardianSigId && str(p.guardianName, 120)) r.guardianName = str(p.guardianName, 120);
+  if (minor && !r.guardianSigId && (!okPhone(r.guardianPhone) || !r.guardianName)) fail('اكتب اسم ولي الأمر وجواله ليوقّع على ميثاقك');
   r.employerRequired = emp ? YES : NO;
   const needSig = emp && !r.employerSigId && !r.employerId;
   if (needSig && (empPhone !== r.employerPhone || !r.employerToken)) { r.employerPhone = empPhone; r.employerToken = yield* newToken(); }
@@ -1006,6 +1044,87 @@ function* apiResubmit(p) {
   if (r.status === STATUS.PM) yield* alertProjectManagers(prog, 'أعاد المتطوع الإرسال بعد التعديل: ' + r.name);
   return { status: r.status };
 }
+
+// ——— تحويل متطوع من التطوع العام إلى مشروع ———
+// خياران للإدارة: رابط الدعوة (يختار المتطوع دوره بنفسه)، أو تسكين مباشر في دور (يراجع المتطوع الميثاق ويوقّع فقط)
+function* generalRegFor(regId) {
+  const r = yield DB.get('regs', str(regId, 40));
+  if (!r) fail('التسجيل غير موجود');
+  const prog = yield* getProgram(r.programId);
+  if (!prog || prog.kind !== 'general') fail('التحويل لمشروع متاح لتسجيلات التطوع العام فقط');
+  if (r.status === STATUS.REJECTED) fail('هذا التسجيل مرفوض');
+  return r;
+}
+function* moveTargets(r) {
+  const regs = yield DB.all('regs');
+  const progs = (yield* allPrograms()).filter(function (x) { return x.kind === 'project' && x.projStatus === PROJECT.APPROVED && x.state === 'مفتوح'; });
+  const out = [];
+  for (let i = 0; i < progs.length; i++) {
+    const g = progs[i];
+    const already = regs.some(function (x) { return x.programId === g.id && x.nationalId === r.nationalId && x.status !== STATUS.REJECTED; });
+    const roles = (yield* projectRoles(g.id)).map(function (rl) {
+      const taken = regs.filter(function (x) { return x.roleId === rl.id && [STATUS.REJECTED, STATUS.ENDED].indexOf(x.status) < 0; }).length;
+      return { id: rl.id, title: rl.title, kind: roleKind(rl), left: num(rl.count) ? Math.max(0, num(rl.count) - taken) : null, childContact: rl.childContact === YES };
+    });
+    out.push({ id: g.id, name: g.name, startDate: g.startDate || '', already: already, roles: roles });
+  }
+  return out;
+}
+function* apiMoveInfo(p) { const r = yield* generalRegFor(p.regId); return { projects: yield* moveTargets(r) }; }
+function* apiMoveToProject(p) {
+  yield* rememberSite(p.siteUrl);
+  const r = yield* generalRegFor(p.regId);
+  const prog = yield* getProgram(str(p.projectId, 40));
+  if (!prog || prog.kind !== 'project' || prog.projStatus !== PROJECT.APPROVED || prog.state !== 'مفتوح') fail('المشروع غير متاح للتسجيل الآن');
+  const person = J(r.person, {});
+  if ((yield DB.find('regs', { nationalId: r.nationalId })).some(function (x) { return x.programId === prog.id && x.status !== STATUS.REJECTED; }))
+    fail('المتطوع مسجل في هذا المشروع من قبل');
+  if (prog.gender === 'رجال' && person.gender === 'أنثى') fail('هذا المشروع للرجال');
+  if (prog.gender === 'نساء' && person.gender === 'ذكر') fail('هذا المشروع للنساء');
+  if (p.mode === 'invite') {
+    const link = yield* inviteLink(prog);
+    yield* notify({ phone: r.phone, email: r.email, name: r.name }, 'volunteer_update', [firstName(r.name), prog.name,
+      'رشحتك جمعية غراس للتطوع في هذا المشروع. افتح الرابط واختر دورك، وبياناتك تنسحب تلقائيا برقم هويتك', link], { ref: r.regId, link: link, linkText: 'اختر دورك' });
+    yield* audit(p.who.name, 'دعوة لمشروع', r.regId, prog.name);
+    return { mode: 'invite', link: link };
+  }
+  let reg, role;
+  yield Lock.on();
+  try {
+    const regs = yield DB.all('regs');
+    if (regs.some(function (x) { return x.programId === prog.id && x.nationalId === r.nationalId && x.status !== STATUS.REJECTED; })) fail('المتطوع مسجل في هذا المشروع من قبل');
+    role = (yield DB.find('roles', { projectId: prog.id })).filter(function (x) { return x.id === p.roleId; })[0];
+    if (!role) fail('اختر الدور');
+    const taken = regs.filter(function (x) { return x.roleId === role.id && [STATUS.REJECTED, STATUS.ENDED].indexOf(x.status) < 0; }).length;
+    if (num(role.count) && taken >= num(role.count)) fail('اكتمل العدد في هذا الدور، اختر دورا آخر');
+    const vol = yield DB.get('volunteers', r.nationalId);
+    if (vol && vol.govEmployee === YES) yield* govCheck(r.nationalId, prog, role, '', 'pm');
+    const s = yield* settings();
+    const age = ageOn(person.birthDate, today());
+    const minor = age != null && age < s.minorAge;
+    const emp = prog.employerSig && person.nationality !== 'سعودي' && !minor;
+    const old = J(r.files, {});
+    reg = Object.assign(blankRow('regs'), {
+      regId: yield* nextRegId(), created: now(), updated: now(), status: STATUS.CHANGES,
+      note: 'رشحتك الإدارة في «' + prog.name + '» بدور «' + role.title + '». راجع بياناتك والميثاق ووقّع لتأكيد مشاركتك' +
+        (minor ? '، واكتب بيانات ولي أمرك ليوقّع' : emp ? '، واكتب جوال صاحب العمل ليوقّع' : ''),
+      programId: prog.id, programName: prog.name, name: r.name, nationalId: r.nationalId, phone: r.phone, email: r.email,
+      nationality: r.nationality, employerRequired: emp ? YES : NO, answersText: '', person: r.person, answers: '{}',
+      files: JSON.stringify(old.platformProof ? { platformProof: old.platformProof } : {}), token: yield* newToken(),
+      employerPhone: emp ? (r.employerPhone || '') : '', employerToken: '', roleId: role.id, roleTitle: role.title,
+      guardianRequired: minor ? YES : NO, guardianName: '', guardianPhone: '', guardianToken: '', code: vol && vol.code ? vol.code : ''
+    });
+    yield DB.insert('regs', reg);
+  } finally { yield Lock.off(); }
+  const link = yield* trackLink(reg);
+  yield* notify({ phone: reg.phone, email: reg.email, name: reg.name }, 'volunteer_update', [firstName(reg.name), prog.name,
+    'رشحتك الإدارة بدور ' + role.title + '. افتح الرابط وراجع الميثاق ووقّع لتأكيد مشاركتك', link], { ref: reg.regId, link: link, linkText: 'راجع ووقّع' });
+  yield* audit(p.who.name, 'تحويل لمشروع', reg.regId, prog.name + ' — ' + role.title + ' (من ' + r.regId + ')');
+  yield Cache.del('config');
+  return { mode: 'direct', regId: reg.regId, roleTitle: role.title };
+}
+route('moveInfo', apiMoveInfo, ['admin']);
+route('moveToProject', apiMoveToProject, ['admin']);
 
 function* apiResendLinks(p) {
   yield* rememberSite(p.siteUrl);
@@ -1357,6 +1476,7 @@ function* ensureDraft(r, prog) {
 function* buildPdf(r, prog, appr) {
   const person = J(r.person, {});
   const role = r.roleId ? yield DB.get('roles', r.roleId) : null;
+  prog = yield* withManager(Object.assign({}, prog));
   const stampId = yield KV.get('STAMP_ID');
   const job = {
     name: 'ميثاق التطوع - ' + (r.regId || ''),
@@ -1407,8 +1527,37 @@ function placeholderMap(person, prog, r, appr, role) {
     m['أجر_الساعة'] = num(role.hourRate) ? money(role.hourRate) : '—';
     m['ساعات_الأيام'] = scheduleText(J(prog.scheduleRaw || '', null) || prog.schedule || []);
   }
+  // نموذج الميثاق المعتمد
+  const kind = roleKind(role);
+  m['نوع_الفرصة'] = kind;
+  m['إداري'] = kind === 'إداري' ? 'نعم' : '';
+  m['ميداني'] = kind === 'ميداني' ? 'نعم' : '';
+  m['غير_سعودي'] = person.nationality && person.nationality !== 'سعودي' ? 'نعم' : '';
+  m['صاحب_العمل_مطلوب'] = r.employerRequired === YES ? 'نعم' : '';
+  m['مدير_المشروع'] = prog.managerName || '';
+  m['فترة_العمل'] = workPeriod(prog);
+  const wk = role && prog.kind === 'project' ? roleWeekHours(prog, role) : prog.kind !== 'project' ? programWeekHours(prog) : 0;
+  m['ساعات_الأسبوع'] = wk ? toAr(round2(wk)) : '';
+  m['تكاليف_النقل_والإعاشة'] = role ? roleCostText(role) : '';
+  m['تاريخ_البداية_هجري'] = fmtHijri(prog.startDate);
+  m['تاريخ_التسجيل_هجري'] = fmtHijri(String(r.created || now()).slice(0, 10));
+  m['تاريخ_الاعتماد_هجري'] = appr ? fmtHijri(String(appr.date || today()).slice(0, 10)) : '';
+  m['التاريخ_هجري'] = fmtHijri(today());
+  m['اسم_صاحب_العمل'] = r.employerName || '';
+  m['هوية_صاحب_العمل'] = r.employerIdNo || '';
+  m['جوال_صاحب_العمل'] = r.employerPhone || '';
+  m['تاريخ_توقيع_صاحب_العمل'] = r.employerSignedAt ? fmtDate(String(r.employerSignedAt).slice(0, 10)) : '';
+  m['جوال_ولي_الأمر'] = r.guardianPhone || '';
+  m['تاريخ_توقيع_ولي_الأمر'] = r.guardianSignedAt ? fmtDate(String(r.guardianSignedAt).slice(0, 10)) : '';
   Object.assign(m, programExtras(prog));
   return m;
+}
+// اسم مدير المشروع (المشرف في الميثاق)
+function* withManager(prog) {
+  if (!prog || prog.managerName != null) return prog;
+  const st = prog.managerId ? yield DB.get('staff', prog.managerId) : null;
+  prog.managerName = st ? st.name : '';
+  return prog;
 }
 function programExtras(prog) {
   const m = {};
@@ -1485,6 +1634,8 @@ function publicProgram(p, regs) {
   delete o.templateId; delete o.inviteCode;
   o.used = used;
   o.seatsLeft = p.seats ? Math.max(0, Number(p.seats) - used) : null;
+  o.workPeriod = workPeriod(p);
+  if (p.kind !== 'project') o.weekHours = round2(programWeekHours(p));
   return o;
 }
 function lightReg(r) {
@@ -1884,11 +2035,15 @@ function scheduleTotals(prog) {
 }
 
 // ——— الأدوار ———
+// نوع الفرصة في الميثاق: إداري أو ميداني (الافتراضي ميداني)
+const ROLE_KINDS = ['ميداني', 'إداري'];
+function roleKind(r) { return r && r.kind === 'إداري' ? 'إداري' : 'ميداني'; }
 function publicRole(r) {
   if (!r) return null;
   return { id: r.id, order: num(r.order), title: r.title, count: num(r.count), hours: num(r.hours), tasks: r.tasks || '',
     transport: num(r.transport), meal: num(r.meal), costBasis: r.costBasis || 'day', childContact: r.childContact === YES, hourRate: num(r.hourRate),
-    dailyHours: r.dailyHours === '' || r.dailyHours == null ? 'all' : r.dailyHours === 'all' ? 'all' : num(r.dailyHours), days: r.days === '' || r.days == null ? '' : num(r.days) };
+    dailyHours: r.dailyHours === '' || r.dailyHours == null ? 'all' : r.dailyHours === 'all' ? 'all' : num(r.dailyHours), days: r.days === '' || r.days == null ? '' : num(r.days),
+    kind: roleKind(r) };
 }
 function* projectRoles(projectId) {
   return (yield DB.find('roles', { projectId: projectId })).sort(function (a, b) { return num(a.order) - num(b.order); });
@@ -2085,7 +2240,7 @@ function* saveRoles(projectId, list, prog, isNew, policy) {
     r = r || Object.assign(blankRow('roles'), { id: yield* newId('r'), projectId: projectId });
     Object.assign(r, { order: String(i), title: title, count: String(count), hours: String(hours || ''), tasks: str(x.tasks, 2000),
       transport: String(transport || ''), meal: String(meal || ''), costBasis: COST_BASIS.indexOf(basis) >= 0 ? basis : 'day',
-      childContact: x.childContact ? YES : NO, hourRate: String(hourRate || ''), dailyHours: String(daily), days: String(days || ''), updated: now() });
+      childContact: x.childContact ? YES : NO, hourRate: String(hourRate || ''), dailyHours: String(daily), days: String(days || ''), kind: roleKind(x), updated: now() });
     if (isNewRole) yield DB.insert('roles', r); else yield DB.update('roles', r);
     keep[r.id] = 1; out.push(r);
   }
@@ -2315,12 +2470,35 @@ const GOV_MONTH_HOURS = 100;
 function monthName(k) { const m = String(k).match(/^(\d{4})-(\d{2})$/); return m ? MONTHS_AR[+m[2] - 1] + ' ' + toAr(m[1]) : ''; }
 function addMonthHours(out, k, h) { if (h > 0) out[k] = round2((out[k] || 0) + h); }
 // ساعات الدور في كل شهر { 'yyyy-mm': ساعات } بنفس حساب ساعات الدور (أول «عدد أيام الدور» من أيام المشروع)
-function roleMonthHours(prog, role) {
+function roleMonthHours(prog, role) { return roleHoursBy(prog, role, function (d) { return d.slice(0, 7); }); }
+// ساعات الدور مجمّعة بمفتاح من التاريخ (الشهر أو الأسبوع)
+function roleHoursBy(prog, role, keyOf) {
   const r = publicRole(role), ss = projectSessions(prog), out = {};
   const n = r.days > 0 ? Math.min(r.days, ss.length) : ss.length;
-  for (let i = 0; i < n; i++) addMonthHours(out, ss[i].date.slice(0, 7), r.dailyHours === 'all' ? ss[i].hours : Math.min(num(r.dailyHours), ss[i].hours));
-  if (!n && r.hours) addMonthHours(out, String(prog.startDate || today()).slice(0, 7), r.hours); // بلا جدول: كل الساعات في شهر البداية
+  for (let i = 0; i < n; i++) addMonthHours(out, keyOf(ss[i].date), r.dailyHours === 'all' ? ss[i].hours : Math.min(num(r.dailyHours), ss[i].hours));
+  if (!n && r.hours) addMonthHours(out, keyOf(String(prog.startDate || today()).slice(0, 10)), r.hours); // بلا جدول: كل الساعات في البداية
   return out;
+}
+// ساعات العمل التطوعي في الأسبوع (للميثاق): أعلى أسبوع، والأسبوع يبدأ الأحد
+function weekStart(d) { return addDays(d, -weekday(d)); }
+function roleWeekHours(prog, role) {
+  if (!prog || !role) return 0;
+  const by = roleHoursBy(prog, role, weekStart);
+  return Object.keys(by).reduce(function (m, k) { return Math.max(m, by[k]); }, 0);
+}
+function programWeekHours(prog) {
+  const out = {}, a = timeToMin(prog.timeFrom), b = timeToMin(prog.timeTo), days = prog.days || [];
+  const daily = a != null && b != null && b > a ? (b - a) / 60 : 0;
+  if (daily && prog.startDate && prog.endDate && days.length)
+    for (let d = prog.startDate, i = 0; d <= prog.endDate && i < 800; d = addDays(d, 1), i++) if (days.indexOf(DAYS[weekday(d)]) >= 0) addMonthHours(out, weekStart(d), daily);
+  return Object.keys(out).reduce(function (m, k) { return Math.max(m, out[k]); }, 0);
+}
+// فترة العمل: صباحية أو مسائية من وقت البداية
+function workPeriod(prog) {
+  let from = prog && prog.timeFrom;
+  if (!from && prog && prog.kind === 'project') { const ss = projectSessions(prog); if (ss.length) from = ss[0].from; }
+  const m = timeToMin(from);
+  return m == null ? '' : m < 12 * 60 ? 'فترة صباحية' : 'فترة مسائية';
 }
 // البرنامج (بلا أدوار): أيامه في كل شهر × ساعات اليوم
 function programMonthHours(prog) {
@@ -2430,9 +2608,11 @@ function* apiJoinInfo(p) {
     x.left = Math.max(0, x.count - x.taken);
     const mh = roleMonthHours(prog, r);
     x.monthMax = Object.keys(mh).reduce(function (a, k) { return Math.max(a, mh[k]); }, 0);
+    x.weekHours = round2(roleWeekHours(prog, r));
     return x;
   });
   const s = yield* settings();
+  o.managerName = (yield* withManager(Object.assign({}, prog))).managerName;
   return { program: o, roles: roles, govMonthHours: GOV_MONTH_HOURS, scheduleText: scheduleText(prog.schedule), totals: scheduleTotals(prog), open: prog.state === 'مفتوح', minorAge: s.minorAge };
 }
 
@@ -4483,7 +4663,8 @@ export default {
   }
 };
 
-const CF_CHARTER = 'ميثاق التطوع — {البرنامج}\n\nأنا المتطوع/ـة: {الاسم}، {الجنسية}، رقم الهوية أو الإقامة: {رقم_الهوية}، جوال: {الجوال}، أتطوع في {البرنامج} لدى جمعية غراس لتنمية الطفل بدور {الدور}، وألتزم بما يلي:\n١. الحضور في الأيام المحددة بمجموع {ساعات_الدور}.\n٢. المحافظة على سلامة الأطفال وخصوصيتهم.\n\nالمهام: {مهام_الدور}\nالنقل: {تكلفة_النقل} — الإعاشة: {تكلفة_الإعاشة}\n\nتوقيع المتطوع: {توقيع_المتطوع}\nاعتماد الجمعية: {اسم_المشرف} {الختم} {توقيع_المشرف}';
+// نموذج ميثاق التطوع المعتمد من الجمعية: يتكيف مع الجنسية (صاحب العمل) والعمر (ولي الأمر) ونوع الفرصة (إداري أو ميداني)
+const CF_CHARTER = "[table]\n[head]ميثاق التطوع {رقم_التسجيل}\n[side=بيانات المتطوع]\nاسم المتطوع | {الاسم}\nالجنسية | {الجنسية} | رقم الهوية | {رقم_الهوية}\nتاريخ الميلاد | {تاريخ_الميلاد} | رقم الجوال | {الجوال}\nالبريد الالكتروني | {البريد}\n[/side]\n[/table]\n[table]\n[side=الفرصة التطوعية]\nاسم البرنامج | {البرنامج} | الإدارة التابع لها | البرامج والمشاريع\nالمشرف | {مدير_المشروع} | مسمى الفرصة التطوعية | {الدور}\nتاريخ البدء | {تاريخ_البداية_هجري} | فترة العمل | {فترة_العمل}\nتكاليف النقل والإعاشة | {تكاليف_النقل_والإعاشة} | عدد ساعات العمل التطوعي في الأسبوع | {ساعات_الأسبوع}\nمهام العمل التطوعي | [if=إداري]تنفيذ أعمال إدارية ومكتبية، من خلال اتباع أفضل الأساليب والمهارات اللازمة وفقاً للوائح المعتمدة في الجمعية وتنفيذ كافة الإجراءات المتعلقة بلوائح وسياسات وأنظمة الجمعية.[/if][if=ميداني]تقديم برامج تنموية وقيمية من خلال اتباع أفضل الأساليب والمهارات اللازمة وفقا للمناهج المعتمدة في الجمعية.[/if]\n[/side]\n[/table]\n[table]\n[head]التعهد\n١. يتعهد المتطوع بالالتزام بما ورد في نظام العمل التطوعي وسياسات وإجراءات قسم التطوع في الجمعية.[br]٢. يتعهد المتطوع بإنجاز الأعمال المسندة إليه على الوجه الصحيح.[br]٣. يتعهد المتطوع بالالتزام بالأخلاق الحسنة والمظهر الحسن.[br]٤. يقر المتطوع بأن المبالغ المرصودة للنقل والإعاشة هي التكاليف الفعلية واللازمة لإتمام العمل.\nاسم المتطوع | {الاسم}\n[w=20,22,26,32]التاريخ | {تاريخ_التسجيل_هجري} | جميع البيانات المذكورة أعلاه صحيحة وعليه جرى التوقيع | {توقيع_المتطوع}\nمشرف التطوع | {اسم_المشرف}\n[w=20,22,26,32]التاريخ | {تاريخ_الاعتماد_هجري} | جميع البيانات المذكورة أعلاه صحيحة وعليه جرى التوقيع | {توقيع_المشرف} {الختم}\n[/table]\n[if=صاحب_العمل_مطلوب]\n[table]\n[side=صاحب العمل]\nاسم صاحب العمل | {اسم_صاحب_العمل}\nرقم الهوية أو السجل | {هوية_صاحب_العمل} | رقم الجوال | {جوال_صاحب_العمل}\n[head]لا مانع لدينا من عمل المتطوع مع الجمعية\nالتوقيع | {توقيع_صاحب_العمل} | التاريخ | {تاريخ_توقيع_صاحب_العمل}\n[/side]\n[/table]\n[/if]\n[if=ولي_الأمر]\n[table]\n[side=ولي الأمر]\nاسم ولي الأمر | {ولي_الأمر} | رقم الجوال | {جوال_ولي_الأمر}\n[head]أوافق على تطوع ابني/ابنتي مع الجمعية وفق هذا الميثاق\nالتوقيع | {توقيع_ولي_الأمر} | التاريخ | {تاريخ_توقيع_ولي_الأمر}\n[/side]\n[/table]\n[/if]";
 
 // الميثاق الفعلي: الكليشة المرفوعة خلفية، والنص من المكتبة أو من البرنامج
 async function cfRenderCharter(job) {

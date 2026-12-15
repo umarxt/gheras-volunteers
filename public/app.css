@@ -116,6 +116,16 @@ a.stage-link { display: inline-flex; align-items: center; gap: 8px; }
 .paper p { margin: 0 0 8px; white-space: pre-wrap; }
 .paper mark { background: rgba(39, 181, 193, .16); color: inherit; border-radius: 5px; padding: 0 4px; }
 .paper .blank { display: inline-block; min-width: 90px; border-bottom: 1.5px dotted #6F6F6E; }
+/* نموذج الميثاق المعتمد: جداول بحدود كحلية وعناوين مظللة */
+.paper .ch-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 14px; font-size: .9em; line-height: 1.6; }
+.paper .ch-table td, .paper .ch-table th { border: 1px solid #1C437D; padding: 6px 8px; text-align: center; vertical-align: middle; font-weight: 400; overflow-wrap: break-word; }
+.paper .ch-table .lbl, .paper .ch-table .head { background: #ECEEF2; font-weight: 500; }
+.paper .ch-table td.long { text-align: start; }
+.paper .ch-table mark { white-space: normal; }
+@media (max-width: 599px) { .paper .ch-table { font-size: .86em; } .paper .ch-table td { padding: 6px 5px; } }
+.paper .ch-table th.side { width: 34px; padding: 6px 2px; color: #1C437D; font-weight: 500; }
+.paper .ch-table th.side span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.paper .ch-table .sig-slot { color: #9A9A9A; font-size: .85em; }
 .read-more { margin-top: 10px; font-size: 14px; color: var(--muted); }
 
 .agree { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; font-size: 16px; color: var(--ink); padding: 14px 16px; border-radius: var(--radius-md); background: var(--well); border: 1px solid var(--line-soft); transition: border-color .25s, background-color .25s; }
